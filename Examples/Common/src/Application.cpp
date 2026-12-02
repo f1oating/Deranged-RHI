@@ -106,6 +106,7 @@ void Application::CreateSkybox() {
         .Height = 2048,
         .ArrayLayers = 6,
         .Dimension = TextureDimension::TextureCube,
+        .Format = TextureFormat::R8G8B8A8_SRGB,
         .BindFlags = TEXTURE_BIND_TRANSFER_DST | TEXTURE_BIND_SHADER_RESOURCE
     };
     m_Skybox = m_Device->CreateTexture(textureDesc);

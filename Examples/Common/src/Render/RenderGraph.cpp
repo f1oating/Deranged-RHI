@@ -54,15 +54,37 @@ void RenderGraph::Compile() {
         }
     }
 
+    std::vector<uint32_t> sortedByDependencies;
     std::vector visited(size, false);
     std::vector onStack(size, false);
 
     for (int i = 0; i < adj.size(); i++) {
-        if (!ProccessPass(i, adj, visited, onStack, m_SortedPassIndexes)) {
-            m_SortedPassIndexes.clear();
+        if (!ProccessPass(i, adj, visited, onStack, sortedByDependencies)) {
+            sortedByDependencies.clear();
             break;
         }
     }
+
+    std::vector<uint32_t> distances(size, 0);
+    uint32_t maxLevel = 0;
+
+    for (auto node : sortedByDependencies) {
+        for (auto dependency : adj[node]) {
+            if (distances[dependency] < distances[node] + 1) {
+                distances[dependency] = distances[node] + 1;
+                maxLevel = maxLevel > distances[dependency] ? maxLevel : distances[dependency];
+            }
+        }
+    }
+
+    int level = maxLevel;
+    do {
+        for (auto index : sortedByDependencies) {
+            if (distances[index] == level) {
+                m_SortedPassIndexes.push_back(index);
+            }
+        }
+    } while (level--);
 }
 
 void RenderGraph::Execute() {

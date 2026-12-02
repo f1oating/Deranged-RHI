@@ -60,6 +60,7 @@ void Model::LoadModel(const char* path) {
                 .Width = (uint32_t)width,
                 .Height = (uint32_t)height,
                 .ArrayLayers = 1,
+                .Format = TextureFormat::R8G8B8A8_SRGB,
                 .BindFlags = TEXTURE_BIND_TRANSFER_DST | TEXTURE_BIND_SHADER_RESOURCE
             };
             material.Diffuse = m_Device->CreateTexture(textureDesc);

@@ -110,7 +110,7 @@ void Renderer::Render(double time) {
                 m_Queue->DrawIndexedInstanced(mesh.NumIndices);
             }
         }
-    }, {}, {});
+    }, {0}, {});
 
     rg.AddPass("MeshDebugNormalMap", [&](RenderGraph* rg) {
         m_Queue->SetGraphicsPipelineState(m_MeshDebugNormalMapPipelineState);
@@ -140,7 +140,7 @@ void Renderer::Render(double time) {
                 //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
             }
         }
-    }, {}, {});
+    }, {}, {0});
 
     rg.AddPass("MeshDebugNTB", [&](RenderGraph* rg) {
         m_Queue->SetGraphicsPipelineState(m_MeshDebugNTBPipelineState);
@@ -166,7 +166,7 @@ void Renderer::Render(double time) {
                 //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
             }
         }
-    }, {}, {});
+    }, {1}, {});
 
     rg.AddPass("Terrain", [&](RenderGraph* rg) {
         m_Queue->SetGraphicsPipelineState(m_TerrainPipelineState);
@@ -195,7 +195,7 @@ void Renderer::Render(double time) {
         m_Queue->SetSampler("Sampler", m_Sampler);
 
         m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
-    }, {}, {});
+    }, {}, {1});
 
     rg.AddPass("TerrainDebugNormal", [&](RenderGraph* rg) {
         m_Queue->SetGraphicsPipelineState(m_TerrainDebugNormalPipelineState);
@@ -453,7 +453,8 @@ void Renderer::CreateTerrain() {
 
     TextureDesc texDesc = {
         .Width = (uint32_t)width,
-        .Height = (uint32_t)height
+        .Height = (uint32_t)height,
+        .Format = TextureFormat::R8G8B8A8_SRGB
     };
 
     m_Terrain.Vertex = m_Device->CreateBuffer(vbDesc);
