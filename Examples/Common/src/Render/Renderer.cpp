@@ -59,191 +59,38 @@ Renderer::~Renderer() {
 }
 
 void Renderer::Render(double time) {
+    m_ElapsedTime = time;
+
     Texture* backBuffer = m_Swapchain->GetCurrentBackBuffer();
-    TextureDesc backBufferDesc = backBuffer->GetDesc();
-
-    m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT, {},
-        { { backBuffer, TextureLayout::RenderTarget, ACCESS_NONE, ACCESS_COLOR_ATTACHMENT_WRITE } });
-
-    m_Queue->SetRenderTargets({ backBuffer->GetRTV() });
-    m_Queue->SetDepthStencil(m_DepthStencil->GetDSV());
-    m_Queue->ClearDepthStencil(1.0f, 0);
-    m_Queue->ClearRenderTargets(0.0f, 0.0f, 0.0f, 1.0f);
-
-    m_Queue->SetViewport({ 0, 0, (float)backBufferDesc.Width, (float)backBufferDesc.Height, 0.0f, 1.0f });
-    m_Queue->SetScissor({ 0, 0, (int)backBufferDesc.Width, (int)backBufferDesc.Height });
 
     RenderGraph rg(m_Device);
 
-    rg.AddPass("Mesh", [&](RenderGraph* rg) {
-        m_Queue->SetGraphicsPipelineState(m_MeshPipelineState);
+    RGTextureHandle backbufferHandle = rg.ImportSwapChainTexture(backBuffer, RGTextureState::None);
 
-        for (auto* model : m_Models) {
-            for (int i = 0; i < model->GetNumMeshes(); i++) {
-                Mesh mesh = model->GetMesh(i);
+    RGPassBuilder builder;
 
-                m_Queue->SetVertexBuffer(mesh.Vertex);
-                m_Queue->SetIndexBuffer(mesh.Index);
+    builder.SetName("Color");
+    builder.WriteTexture(backbufferHandle, RGTextureState::RenderTarget);
+    builder.SetCallback([&](RenderGraph* rg) {
+        TextureDesc backBufferDesc = backBuffer->GetDesc();
+        m_Queue->SetRenderTargets({ backBuffer->GetRTV() });
+        m_Queue->SetDepthStencil(m_DepthStencil->GetDSV());
+        m_Queue->ClearDepthStencil(1.0f, 0);
+        m_Queue->ClearRenderTargets(0.0f, 0.0f, 0.0f, 1.0f);
 
-                Transform transform{};
-                transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-                transform.View = m_Camera->GetViewMatrix();
-                transform.Projection = m_Camera->GetProjectionMatrix();
-                transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+        m_Queue->SetViewport({ 0, 0, (float)backBufferDesc.Width, (float)backBufferDesc.Height, 0.0f, 1.0f });
+        m_Queue->SetScissor({ 0, 0, (int)backBufferDesc.Width, (int)backBufferDesc.Height });
 
-                void* transformCBufferPtr = m_TransformCBuffer->Map();
-                memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+        RenderMeshes();
+        RenderTerrain();
+        RenderSkybox();
+        RenderDebugInfo();
+    });
 
-                Light light{};
-                light.Directional = transform.TransInvWorldView * glm::vec4(cos(time), 0.0f, sin(time), 1.0f);
-                void* lightCBufferPtr = m_LightCBuffer->Map();
-                memcpy(lightCBufferPtr, &light, sizeof(Light));
-
-                m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-                m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
-
-                Material material = model->GetMaterial(mesh.MaterialIndex);
-                m_Queue->SetTexture("Diffuse", material.Diffuse ? material.Diffuse->GetSRV() : m_FallbackTexture->GetSRV());
-                m_Queue->SetTexture("Normal", material.Normal ? material.Normal->GetSRV() : m_FallbackTexture->GetSRV());
-                m_Queue->SetSampler("Sampler", m_Sampler);
-
-                m_Queue->DrawIndexedInstanced(mesh.NumIndices);
-            }
-        }
-    }, {0}, {});
-
-    rg.AddPass("MeshDebugNormalMap", [&](RenderGraph* rg) {
-        m_Queue->SetGraphicsPipelineState(m_MeshDebugNormalMapPipelineState);
-
-        for (auto* model : m_Models) {
-            for (int i = 0; i < model->GetNumMeshes(); i++) {
-                Mesh mesh = model->GetMesh(i);
-
-                m_Queue->SetVertexBuffer(mesh.Vertex);
-                m_Queue->SetIndexBuffer(mesh.Index);
-
-                Transform transform{};
-                transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-                transform.View = m_Camera->GetViewMatrix();
-                transform.Projection = m_Camera->GetProjectionMatrix();
-                transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-                void* transformCBufferPtr = m_TransformCBuffer->Map();
-                memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-                m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-
-                Material material = model->GetMaterial(mesh.MaterialIndex);
-                m_Queue->SetTexture("Normal", material.Normal ? material.Normal->GetSRV() : m_FallbackTexture->GetSRV());
-                m_Queue->SetSampler("Sampler", m_Sampler);
-
-                //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
-            }
-        }
-    }, {}, {0});
-
-    rg.AddPass("MeshDebugNTB", [&](RenderGraph* rg) {
-        m_Queue->SetGraphicsPipelineState(m_MeshDebugNTBPipelineState);
-
-        for (auto* model : m_Models) {
-            for (int i = 0; i < model->GetNumMeshes(); i++) {
-                Mesh mesh = model->GetMesh(i);
-
-                m_Queue->SetVertexBuffer(mesh.Vertex);
-                m_Queue->SetIndexBuffer(mesh.Index);
-
-                Transform transform{};
-                transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-                transform.View = m_Camera->GetViewMatrix();
-                transform.Projection = m_Camera->GetProjectionMatrix();
-                transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-                void* transformCBufferPtr = m_TransformCBuffer->Map();
-                memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-                m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-
-                //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
-            }
-        }
-    }, {1}, {});
-
-    rg.AddPass("Terrain", [&](RenderGraph* rg) {
-        m_Queue->SetGraphicsPipelineState(m_TerrainPipelineState);
-
-        m_Queue->SetVertexBuffer(m_Terrain.Vertex);
-        m_Queue->SetIndexBuffer(m_Terrain.Index);
-
-        Transform transform{};
-        transform.World = SYSTEM_FIX_MATRIX;
-        transform.View = m_Camera->GetViewMatrix();
-        transform.Projection = m_Camera->GetProjectionMatrix();
-        transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-        void* transformCBufferPtr = m_TransformCBuffer->Map();
-        memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-        Light light{};
-        light.Directional = transform.TransInvWorldView * glm::vec4(cos(time), 0.0f, sin(time), 1.0f);
-        void* lightCBufferPtr = m_LightCBuffer->Map();
-        memcpy(lightCBufferPtr, &light, sizeof(Light));
-
-        m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-        m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
-
-        m_Queue->SetTexture("Diffuse", m_TerrainTexture->GetSRV());
-        m_Queue->SetSampler("Sampler", m_Sampler);
-
-        m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
-    }, {}, {1});
-
-    rg.AddPass("TerrainDebugNormal", [&](RenderGraph* rg) {
-        m_Queue->SetGraphicsPipelineState(m_TerrainDebugNormalPipelineState);
-
-        m_Queue->SetVertexBuffer(m_Terrain.Vertex);
-        m_Queue->SetIndexBuffer(m_Terrain.Index);
-
-        Transform transform{};
-        transform.World = SYSTEM_FIX_MATRIX;
-        transform.View = m_Camera->GetViewMatrix();
-        transform.Projection = m_Camera->GetProjectionMatrix();
-        transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-        void* transformCBufferPtr = m_TransformCBuffer->Map();
-        memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-        m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-
-        //m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
-    }, {}, {});
-
-    rg.AddPass("Skybox", [&](RenderGraph* rg) {
-        m_Queue->SetGraphicsPipelineState(m_SkyboxPipelineState);
-
-        m_Queue->SetVertexBuffer(m_Cube.Vertex);
-        m_Queue->SetIndexBuffer(m_Cube.Index);
-
-        Transform transform{};
-        transform.World = SYSTEM_FIX_MATRIX;
-        transform.View = glm::mat4(glm::mat3(m_Camera->GetViewMatrix()));
-        transform.Projection = m_Camera->GetProjectionMatrix();
-        transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-        void* transformCBufferPtr = m_TransformCBuffer->Map();
-        memcpy(transformCBufferPtr, &transform, sizeof(transform));
-
-        m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-        m_Queue->SetTexture("Skybox", m_Skybox);
-        m_Queue->SetSampler("Sampler", m_Sampler);
-
-        m_Queue->DrawIndexedInstanced(m_Cube.NumIndices);
-    }, {}, {});
+    rg.AddPass(builder.Bake());
 
     rg.Compile();
     rg.Execute();
-
-    m_Queue->Barrier(PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT, PIPELINE_STAGE_NONE, {},
-        { { backBuffer, TextureLayout::Present, ACCESS_COLOR_ATTACHMENT_WRITE, ACCESS_NONE } });
 
     m_Swapchain->Present();
 
@@ -790,4 +637,164 @@ void Renderer::CreateSkyboxPipelineState() {
         .PrimitiveTopology = Topology::TriangleList
     };
     m_SkyboxPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+}
+
+void Renderer::RenderMeshes() {
+    m_Queue->SetGraphicsPipelineState(m_MeshPipelineState);
+
+    for (auto* model : m_Models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
+
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
+
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.View = m_Camera->GetViewMatrix();
+            transform.Projection = m_Camera->GetProjectionMatrix();
+            transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+            Light light{};
+            light.Directional = transform.TransInvWorldView * glm::vec4(cos(m_ElapsedTime), 0.0f, sin(m_ElapsedTime), 1.0f);
+            void* lightCBufferPtr = m_LightCBuffer->Map();
+            memcpy(lightCBufferPtr, &light, sizeof(Light));
+
+            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+            m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
+
+            Material material = model->GetMaterial(mesh.MaterialIndex);
+            m_Queue->SetTexture("Diffuse", material.Diffuse ? material.Diffuse->GetSRV() : m_FallbackTexture->GetSRV());
+            m_Queue->SetTexture("Normal", material.Normal ? material.Normal->GetSRV() : m_FallbackTexture->GetSRV());
+            m_Queue->SetSampler("Sampler", m_Sampler);
+
+            m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
+}
+
+void Renderer::RenderTerrain() {
+    m_Queue->SetGraphicsPipelineState(m_TerrainPipelineState);
+
+    m_Queue->SetVertexBuffer(m_Terrain.Vertex);
+    m_Queue->SetIndexBuffer(m_Terrain.Index);
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX;
+    transform.View = m_Camera->GetViewMatrix();
+    transform.Projection = m_Camera->GetProjectionMatrix();
+    transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+    Light light{};
+    light.Directional = transform.TransInvWorldView * glm::vec4(cos(m_ElapsedTime), 0.0f, sin(m_ElapsedTime), 1.0f);
+    void* lightCBufferPtr = m_LightCBuffer->Map();
+    memcpy(lightCBufferPtr, &light, sizeof(Light));
+
+    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+    m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
+
+    m_Queue->SetTexture("Diffuse", m_TerrainTexture->GetSRV());
+    m_Queue->SetSampler("Sampler", m_Sampler);
+
+    m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
+}
+
+void Renderer::RenderSkybox() {
+    m_Queue->SetGraphicsPipelineState(m_SkyboxPipelineState);
+
+    m_Queue->SetVertexBuffer(m_Cube.Vertex);
+    m_Queue->SetIndexBuffer(m_Cube.Index);
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX;
+    transform.View = glm::mat4(glm::mat3(m_Camera->GetViewMatrix()));
+    transform.Projection = m_Camera->GetProjectionMatrix();
+    transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(transform));
+
+    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+    m_Queue->SetTexture("Skybox", m_Skybox);
+    m_Queue->SetSampler("Sampler", m_Sampler);
+
+    m_Queue->DrawIndexedInstanced(m_Cube.NumIndices);
+}
+
+void Renderer::RenderDebugInfo() {
+    m_Queue->SetGraphicsPipelineState(m_MeshDebugNormalMapPipelineState);
+
+    for (auto* model : m_Models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
+
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
+
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.View = m_Camera->GetViewMatrix();
+            transform.Projection = m_Camera->GetProjectionMatrix();
+            transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+
+            Material material = model->GetMaterial(mesh.MaterialIndex);
+            m_Queue->SetTexture("Normal", material.Normal ? material.Normal->GetSRV() : m_FallbackTexture->GetSRV());
+            m_Queue->SetSampler("Sampler", m_Sampler);
+
+            //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
+
+    m_Queue->SetGraphicsPipelineState(m_MeshDebugNTBPipelineState);
+
+    for (auto* model : m_Models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
+
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
+
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.View = m_Camera->GetViewMatrix();
+            transform.Projection = m_Camera->GetProjectionMatrix();
+            transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+
+            //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
+
+    m_Queue->SetGraphicsPipelineState(m_TerrainDebugNormalPipelineState);
+
+    m_Queue->SetVertexBuffer(m_Terrain.Vertex);
+    m_Queue->SetIndexBuffer(m_Terrain.Index);
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX;
+    transform.View = m_Camera->GetViewMatrix();
+    transform.Projection = m_Camera->GetProjectionMatrix();
+    transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+
+    //m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
 }

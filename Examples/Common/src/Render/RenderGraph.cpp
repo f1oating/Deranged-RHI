@@ -9,23 +9,30 @@ RenderGraph::RenderGraph(Device* device) {
 }
 
 RenderGraph::~RenderGraph() {
-    for (auto* texture : m_Textures) {
-        delete texture;
+    for (auto texture : m_Textures) {
+        if (texture.NativePointer != m_Textures[m_SwapChainTexture].NativePointer) {
+            delete texture.NativePointer;
+        }
     }
 }
 
-RGHandle RenderGraph::CreateTexture(TextureDesc desc) {
-    m_Textures.push_back(m_Device->CreateTexture(desc));
-    return m_Textures.size();
+RGTextureHandle RenderGraph::CreateTexture(TextureDesc desc, RGTextureState initialState) {
+    m_Textures.push_back({ m_Device->CreateTexture(desc), initialState });
+    return m_Textures.size() - 1;
 }
 
-Texture* RenderGraph::GetTexture(RGHandle handle) {
+RGTextureHandle RenderGraph::ImportSwapChainTexture(Texture* texture, RGTextureState initialState) {
+    m_Textures.push_back({ texture, initialState });
+    m_SwapChainTexture = m_Textures.size() - 1;
+    return m_Textures.size() - 1;
+}
+
+RGTexture RenderGraph::GetTexture(RGTextureHandle handle) {
     return m_Textures[handle];
 }
 
-void RenderGraph::AddPass(std::string name, std::function<void(RenderGraph* renderGraph)> callback,
-    std::vector<RGHandle> input, std::vector<RGHandle> output) {
-    m_Passes.push_back({ name, callback, input, output });
+void RenderGraph::AddPass(RGPass pass) {
+    m_Passes.push_back(pass);
 }
 
 void RenderGraph::Compile() {
@@ -37,11 +44,11 @@ void RenderGraph::Compile() {
         for (int j = 0; j < size; j++) {
             if (j == i) continue;
             for (int k = 0; k < m_Passes[i].Input.size(); k++) {
-                RGHandle handle = m_Passes[i].Input[k];
+                RGTextureHandle handle = m_Passes[i].Input[k].Handle;
                 bool found = false;
 
                 for (int l = 0; l < m_Passes[j].Output.size(); l++) {
-                    if (m_Passes[j].Output[l] == handle) {
+                    if (m_Passes[j].Output[l].Handle == handle) {
                         adj[i].push_back(j);
                         found = true;
                     }
@@ -89,8 +96,43 @@ void RenderGraph::Compile() {
 
 void RenderGraph::Execute() {
     for (auto passIndex : m_SortedPassIndexes) {
+        RGPass pass = m_Passes[passIndex];
+
+        for (auto dependency : pass.Input) {
+            if (dependency.DesiredState != m_Textures[dependency.Handle].CurrentState) {
+                m_Device->GetCommandQueue()->Barrier(CalculatePipelineStage(m_Textures[dependency.Handle].CurrentState),
+                    CalculatePipelineStage(dependency.DesiredState), {}, {
+                        {
+                            m_Textures[dependency.Handle].NativePointer,
+                            CalculateTextureLayout(dependency.DesiredState),
+                            CalculateAccessFlags(m_Textures[dependency.Handle].CurrentState),
+                            CalculateAccessFlags(dependency.DesiredState)
+                        }
+                    });
+                m_Textures[dependency.Handle].CurrentState = dependency.DesiredState;
+            }
+        }
+
+        for (auto dependency : pass.Output) {
+            if (dependency.DesiredState != m_Textures[dependency.Handle].CurrentState) {
+                m_Device->GetCommandQueue()->Barrier(CalculatePipelineStage(m_Textures[dependency.Handle].CurrentState),
+                    CalculatePipelineStage(dependency.DesiredState), {}, {
+                        {
+                            m_Textures[dependency.Handle].NativePointer,
+                            CalculateTextureLayout(dependency.DesiredState),
+                            CalculateAccessFlags(m_Textures[dependency.Handle].CurrentState),
+                            CalculateAccessFlags(dependency.DesiredState)
+                        }
+                    });
+                m_Textures[dependency.Handle].CurrentState = dependency.DesiredState;
+            }
+        }
+
         m_Passes[passIndex].Callback(this);
     }
+
+    m_Device->GetCommandQueue()->Barrier(CalculatePipelineStage(m_Textures[m_SwapChainTexture].CurrentState), PIPELINE_STAGE_NONE, {},
+        { { m_Textures[m_SwapChainTexture].NativePointer, TextureLayout::Present, CalculateAccessFlags(m_Textures[m_SwapChainTexture].CurrentState), ACCESS_NONE } });
 }
 
 bool RenderGraph::ProccessPass(uint32_t index, std::vector<std::vector<uint32_t>>& adj, std::vector<bool>& visited,
@@ -109,4 +151,72 @@ bool RenderGraph::ProccessPass(uint32_t index, std::vector<std::vector<uint32_t>
     onStack[index] = false;
 
     return true;
+}
+
+uint32_t RenderGraph::CalculateAccessFlags(RGTextureState state) {
+    switch (state) {
+        case RGTextureState::None:
+            return ACCESS_NONE;
+        case RGTextureState::VertexShaderRead:
+        case RGTextureState::FragmentShaderRead:
+            return ACCESS_SHADER_READ;
+        case RGTextureState::DepthStencil:
+            return ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE;
+        case RGTextureState::RenderTarget:
+            return ACCESS_COLOR_ATTACHMENT_WRITE;
+    }
+}
+
+uint32_t RenderGraph::CalculatePipelineStage(RGTextureState state) {
+    switch (state) {
+        case RGTextureState::None:
+            return PIPELINE_STAGE_NONE;
+        case RGTextureState::VertexShaderRead:
+            return PIPELINE_STAGE_VERTEX_SHADER;
+        case RGTextureState::FragmentShaderRead:
+            return PIPELINE_STAGE_FRAGMENT_SHADER;
+        case RGTextureState::DepthStencil:
+            return PIPELINE_STAGE_EARLY_FRAGMENT_TESTS;
+        case RGTextureState::RenderTarget:
+            return PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT;
+    }
+}
+
+TextureLayout RenderGraph::CalculateTextureLayout(RGTextureState state) {
+    switch (state) {
+        case RGTextureState::None:
+            return TextureLayout::Undefined;
+        case RGTextureState::VertexShaderRead:
+            return TextureLayout::ShaderResource;
+        case RGTextureState::FragmentShaderRead:
+            return TextureLayout::ShaderResource;
+        case RGTextureState::DepthStencil:
+            return TextureLayout::DepthStencil;
+        case RGTextureState::RenderTarget:
+            return TextureLayout::RenderTarget;
+    }
+}
+
+RGPassBuilder& RGPassBuilder::ReadTexture(RGTextureHandle handle, RGTextureState state) {
+    m_Pass.Input.push_back({ handle, state });
+    return *this;
+}
+
+RGPassBuilder& RGPassBuilder::WriteTexture(RGTextureHandle handle, RGTextureState state) {
+    m_Pass.Output.push_back({ handle, state });
+    return *this;
+}
+
+RGPassBuilder& RGPassBuilder::SetName(std::string name) {
+    m_Pass.Name = name;
+    return *this;
+}
+
+RGPassBuilder& RGPassBuilder::SetCallback(RGCallback callback) {
+    m_Pass.Callback = callback;
+    return *this;
+}
+
+RGPass RGPassBuilder::Bake() {
+    return m_Pass;
 }

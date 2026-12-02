@@ -49,6 +49,12 @@ private:
 
     void CreateSkyboxPipelineState();
 
+    void RenderMeshes();
+    void RenderTerrain();
+    void RenderSkybox();
+
+    void RenderDebugInfo();
+
 private:
     Device* m_Device = nullptr;
     CommandQueue* m_Queue = nullptr;
@@ -78,6 +84,8 @@ private:
     Mesh m_Cube;
     Texture* m_TerrainTexture = nullptr;
     Mesh m_Terrain{};
+
+    double m_ElapsedTime = 0.0f;
 
 };
 

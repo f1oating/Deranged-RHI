@@ -11,15 +11,35 @@
 #include <string>
 #include <functional>
 
-using RGHandle = std::uint64_t;
+using RGTextureHandle = std::uint64_t;
 
 class RenderGraph;
 
-struct Pass {
+using RGCallback = std::function<void(RenderGraph* renderGraph)>;
+
+enum class RGTextureState {
+    None,
+    VertexShaderRead,
+    FragmentShaderRead,
+    DepthStencil,
+    RenderTarget
+};
+
+struct RGTexture {
+    Texture* NativePointer;
+    RGTextureState CurrentState;
+};
+
+struct RGPassTextureDependency {
+    RGTextureHandle Handle;
+    RGTextureState DesiredState;
+};
+
+struct RGPass {
     std::string Name;
-    std::function<void(RenderGraph* renderGraph)> Callback;
-    std::vector<RGHandle> Input;
-    std::vector<RGHandle> Output;
+    RGCallback Callback;
+    std::vector<RGPassTextureDependency> Input;
+    std::vector<RGPassTextureDependency> Output;
 };
 
 class RenderGraph {
@@ -27,11 +47,12 @@ public:
     RenderGraph(Device* device);
     ~RenderGraph();
 
-    RGHandle CreateTexture(TextureDesc desc);
-    Texture* GetTexture(RGHandle handle);
+    RGTextureHandle CreateTexture(TextureDesc desc, RGTextureState initialState);
+    RGTextureHandle ImportSwapChainTexture(Texture* texture, RGTextureState initialState);
 
-    void AddPass(std::string name, std::function<void(RenderGraph* renderGraph)> callback,
-        std::vector<RGHandle> input, std::vector<RGHandle> output);
+    RGTexture GetTexture(RGTextureHandle handle);
+
+    void AddPass(RGPass pass);
 
     void Compile();
     void Execute();
@@ -40,12 +61,32 @@ private:
     bool ProccessPass(uint32_t index, std::vector<std::vector<uint32_t>>& adj, std::vector<bool>& visited,
         std::vector<bool>& onStack, std::vector<uint32_t>& sorted);
 
+    uint32_t CalculateAccessFlags(RGTextureState state);
+    uint32_t CalculatePipelineStage(RGTextureState state);
+    TextureLayout CalculateTextureLayout(RGTextureState state);
+
 private:
     Device* m_Device = nullptr;
 
-    std::vector<Texture*> m_Textures;
-    std::vector<Pass> m_Passes;
+    RGTextureHandle m_SwapChainTexture;
+    std::vector<RGTexture> m_Textures;
+    std::vector<RGPass> m_Passes;
     std::vector<uint32_t> m_SortedPassIndexes;
+
+};
+
+class RGPassBuilder {
+public:
+    RGPassBuilder& ReadTexture(RGTextureHandle handle, RGTextureState state);
+    RGPassBuilder& WriteTexture(RGTextureHandle handle, RGTextureState state);
+
+    RGPassBuilder& SetName(std::string name);
+    RGPassBuilder& SetCallback(RGCallback callback);
+
+    RGPass Bake();
+
+private:
+    RGPass m_Pass{};
 
 };
 
