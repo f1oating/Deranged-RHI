@@ -179,7 +179,7 @@ void MeshRenderer::CreatePipelines() {
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::R8G8B8A8_UNORM },
+            .ColorFormats = { TextureFormat::R16G16B16A16_FLOAT },
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
@@ -230,7 +230,7 @@ void MeshRenderer::CreatePipelines() {
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::R8G8B8A8_UNORM },
+            .ColorFormats = { TextureFormat::R16G16B16A16_FLOAT },
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
@@ -280,7 +280,7 @@ void MeshRenderer::CreatePipelines() {
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::R8G8B8A8_UNORM },
+            .ColorFormats = { TextureFormat::R16G16B16A16_FLOAT },
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
@@ -417,7 +417,7 @@ void TerrainRenderer::CreatePipelines() {
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::R8G8B8A8_UNORM },
+            .ColorFormats = { TextureFormat::R16G16B16A16_FLOAT },
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
@@ -465,7 +465,7 @@ void TerrainRenderer::CreatePipelines() {
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::R8G8B8A8_UNORM },
+            .ColorFormats = { TextureFormat::R16G16B16A16_FLOAT },
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
@@ -566,7 +566,7 @@ void SkyboxRenderer::CreatePipelines() {
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::R8G8B8A8_UNORM },
+            .ColorFormats = { TextureFormat::R16G16B16A16_FLOAT },
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };

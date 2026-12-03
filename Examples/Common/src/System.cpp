@@ -34,7 +34,7 @@ void RenderSystem::Update(double elapsed, double delta) {
     RGTextureHandle backbufferHandle = rg.ImportSwapChainTexture(backBuffer, RGTextureState::None);
     RGTextureHandle colorbufferHandle = rg.CreateTexture(
     { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
-        TextureDimension::Texture2D, TextureFormat::R8G8B8A8_UNORM, TEXTURE_BIND_RENDER_TARGET | TEXTURE_BIND_SHADER_RESOURCE },
+        TextureDimension::Texture2D, TextureFormat::R16G16B16A16_FLOAT, TEXTURE_BIND_RENDER_TARGET | TEXTURE_BIND_SHADER_RESOURCE },
         RGTextureState::None);
     RGTextureHandle depthbufferHandle = rg.CreateTexture(
     { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,

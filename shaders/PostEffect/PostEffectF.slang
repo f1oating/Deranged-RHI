@@ -13,7 +13,8 @@ SamplerState Sampler : register(s0);
 
 [shader("fragment")]
 float4 main(Input input) : SV_Target {
-    float4 color = Color.Sample(Sampler, input.UV);
+    float3 color = Color.Sample(Sampler, input.UV).rgb;
+    color = color / (color + 1.0);
 
-    return float4(pow(color.rgb, 1.0 / 2.2), 1.0);
+    return float4(pow(color, 1.0 / 2.2), 1.0);
 }
