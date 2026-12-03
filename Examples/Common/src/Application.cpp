@@ -37,10 +37,7 @@ Application::Application() {
     m_Device = Device::Create(deviceDesc);
     m_Queue = m_Device->GetCommandQueue();
 
-    m_Swapchain = m_Device->CreateSwapchain(windowInfo);
-
-    m_Renderer = new Renderer(m_Device, m_Queue, m_Swapchain);
-    m_Renderer->SetCamera(&m_Camera);
+    m_RenderSystem = new RenderSystem(m_Device, windowInfo);
 
     CreateSkybox();
 }
@@ -49,9 +46,8 @@ Application::~Application() {
     delete m_SkyboxView;
     delete m_Skybox;
 
-    delete m_Renderer;
+    delete m_RenderSystem;
 
-    delete m_Swapchain;
     delete m_Device;
 
     glfwDestroyWindow(m_Window);
@@ -65,6 +61,12 @@ void Application::Run() {
     model->SetPosition({ 0.0, 0.0f, 0.0f });
     model->SetScale({ 1.0f, 1.0f, 1.0f });
 
+    Terrain* terrain = new Terrain("resources/terrain_heightmap.png", m_Device, m_Queue);
+
+    m_RenderSystem->SetCamera(&m_Camera);
+    m_RenderSystem->SetTerrain(terrain);
+    m_RenderSystem->SetSkybox(m_SkyboxView);
+
     while (!glfwWindowShouldClose(m_Window)) {
         glfwPollEvents();
 
@@ -76,13 +78,13 @@ void Application::Run() {
 
         ProceedCameraMovement();
 
-        m_Renderer->AddModel(model);
-        m_Renderer->SetSkybox(m_SkyboxView);
-        m_Renderer->Render(m_Time);
+        m_RenderSystem->AddModel(model);
+        m_RenderSystem->Update(m_Time, m_DeltaTime);
 
         m_Device->EndFrame();
     }
 
+    delete terrain;
     delete model;
 }
 
@@ -185,6 +187,5 @@ void Application::CheckWindowResized() {
         m_WindowWidth = newWidth;
         m_WindowHeight = newHeight;
         m_Camera.ProcessResize(m_WindowWidth, m_WindowHeight);
-        m_Renderer->ResizeAttachments();
     }
 }

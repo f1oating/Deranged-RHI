@@ -65,6 +65,34 @@ private:
 
 };
 
+class Terrain {
+public:
+    Terrain(const char* path, Device* device, CommandQueue* queue);
+    ~Terrain();
+
+    void SetPosition(glm::vec3 pos) { m_Position = pos; }
+    void SetScale(glm::vec3 scale) { m_Scale = scale; }
+
+    Mesh GetMesh() { return m_Mesh; }
+    Texture* GetTexture() { return m_Texture; }
+
+    glm::mat4 GetWorldMatrix();
+
+private:
+    void GenerateFromHeightMap(const char* path);
+
+private:
+    Device* m_Device = nullptr;
+    CommandQueue* m_Queue = nullptr;
+
+    Mesh m_Mesh{};
+    Texture* m_Texture = nullptr;
+
+    glm::vec3 m_Position = { 0.0f, 0.0f, 0.0f };
+    glm::vec3 m_Scale = { 1.0f, 1.0f, 1.0f };
+
+};
+
 struct Transform {
     glm::mat4 World;
     glm::mat4 View;

@@ -10,19 +10,19 @@ RenderGraph::RenderGraph(Device* device) {
 
 RenderGraph::~RenderGraph() {
     for (auto texture : m_Textures) {
-        if (texture.NativePointer != m_Textures[m_SwapChainTexture].NativePointer) {
+        if (!texture.IsImported) {
             delete texture.NativePointer;
         }
     }
 }
 
 RGTextureHandle RenderGraph::CreateTexture(TextureDesc desc, RGTextureState initialState) {
-    m_Textures.push_back({ m_Device->CreateTexture(desc), initialState });
+    m_Textures.push_back({ m_Device->CreateTexture(desc), initialState, false });
     return m_Textures.size() - 1;
 }
 
 RGTextureHandle RenderGraph::ImportSwapChainTexture(Texture* texture, RGTextureState initialState) {
-    m_Textures.push_back({ texture, initialState });
+    m_Textures.push_back({ texture, initialState, true });
     m_SwapChainTexture = m_Textures.size() - 1;
     return m_Textures.size() - 1;
 }

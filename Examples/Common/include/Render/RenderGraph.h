@@ -28,6 +28,7 @@ enum class RGTextureState {
 struct RGTexture {
     Texture* NativePointer;
     RGTextureState CurrentState;
+    bool IsImported;
 };
 
 struct RGPassTextureDependency {

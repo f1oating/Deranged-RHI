@@ -5,142 +5,576 @@
 #include "Render/Renderer.h"
 #include <cstring>
 #include "ShaderCompiler.h"
-#include "ThirdParty/stb_image.h"
 #include "Render/RenderGraph.h"
 
-Renderer::Renderer(Device* device, CommandQueue* queue, Swapchain* swapchain) {
+MeshRenderer::MeshRenderer(Device* device) {
     m_Device = device;
-    m_Queue = queue;
-    m_Swapchain = swapchain;
+    m_Queue = m_Device->GetCommandQueue();
 
-    CreateFallbackTexture();
-    CreateCubeMesh();
-    CreateTerrain();
-
-    CreateConstantBuffers();
+    CreateCBuffers();
     CreateSampler();
-
-    CreateDepthStencil();
-
-    CreateMeshPipelineState();
-    CreateMeshDebugNTBPipelineState();
-    CreateMeshDebugNormalMapPipelineState();
-
-    CreateTerrainPipelineState();
-    CreateTerrainDebugNormalPipelineState();
-
-    CreateSkyboxPipelineState();
+    CreatePipelines();
 }
 
-Renderer::~Renderer() {
-    delete m_FallbackTexture;
+MeshRenderer::~MeshRenderer() {
+    if (m_TransformCBuffer) delete m_TransformCBuffer;
+    if (m_LightCBuffer) delete m_LightCBuffer;
+    if (m_Sampler) delete m_Sampler;
 
-    delete m_Cube.Vertex;
-    delete m_Cube.Index;
-
-    delete m_Terrain.Vertex;
-    delete m_Terrain.Index;
-    delete m_TerrainTexture;
-
-    delete m_TransformCBuffer;
-    delete m_LightCBuffer;
-    delete m_Sampler;
-
-    delete m_DepthStencil;
-
-    delete m_MeshPipelineState;
-    delete m_MeshDebugNTBPipelineState;
-    delete m_MeshDebugNormalMapPipelineState;
-
-    delete m_TerrainPipelineState;
-    delete m_TerrainDebugNormalPipelineState;
-
-    delete m_SkyboxPipelineState;
+    if (m_MeshPS) delete m_MeshPS;
+    if (m_MeshDebugTBNPS) delete m_MeshDebugTBNPS;
+    if (m_MeshDebugNormalMapPS) delete m_MeshDebugNormalMapPS;
 }
 
-void Renderer::Render(double time) {
-    m_ElapsedTime = time;
+void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* camera, double elapsedTime) {
+    m_Queue->SetGraphicsPipelineState(m_MeshPS);
 
-    Texture* backBuffer = m_Swapchain->GetCurrentBackBuffer();
+    for (auto* model : models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
 
-    RenderGraph rg(m_Device);
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
 
-    RGTextureHandle backbufferHandle = rg.ImportSwapChainTexture(backBuffer, RGTextureState::None);
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.View = camera->GetViewMatrix();
+            transform.Projection = camera->GetProjectionMatrix();
+            transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
-    RGPassBuilder builder;
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
-    builder.SetName("Color");
-    builder.WriteTexture(backbufferHandle, RGTextureState::RenderTarget);
-    builder.SetCallback([&](RenderGraph* rg) {
-        TextureDesc backBufferDesc = backBuffer->GetDesc();
-        m_Queue->SetRenderTargets({ backBuffer->GetRTV() });
-        m_Queue->SetDepthStencil(m_DepthStencil->GetDSV());
-        m_Queue->ClearDepthStencil(1.0f, 0);
-        m_Queue->ClearRenderTargets(0.0f, 0.0f, 0.0f, 1.0f);
+            Light light{};
+            light.Directional = transform.TransInvWorldView * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
+            void* lightCBufferPtr = m_LightCBuffer->Map();
+            memcpy(lightCBufferPtr, &light, sizeof(Light));
 
-        m_Queue->SetViewport({ 0, 0, (float)backBufferDesc.Width, (float)backBufferDesc.Height, 0.0f, 1.0f });
-        m_Queue->SetScissor({ 0, 0, (int)backBufferDesc.Width, (int)backBufferDesc.Height });
+            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+            m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
 
-        RenderMeshes();
-        RenderTerrain();
-        RenderSkybox();
-        RenderDebugInfo();
-    });
+            Material material = model->GetMaterial(mesh.MaterialIndex);
+            m_Queue->SetTexture("Diffuse", material.Diffuse->GetSRV());
+            m_Queue->SetTexture("Normal", material.Normal->GetSRV());
+            m_Queue->SetSampler("Sampler", m_Sampler);
 
-    rg.AddPass(builder.Bake());
-
-    rg.Compile();
-    rg.Execute();
-
-    m_Swapchain->Present();
-
-    m_Models.clear();
+            m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
 }
 
-void Renderer::AddModel(Model* model) {
-    m_Models.push_back(model);
+void MeshRenderer::RenderDebugTBN(std::vector<Model*>& models, Camera* camera) {
+    m_Queue->SetGraphicsPipelineState(m_MeshDebugTBNPS);
+
+    for (auto* model : models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
+
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
+
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.View = camera->GetViewMatrix();
+            transform.Projection = camera->GetProjectionMatrix();
+            transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+
+            m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
 }
 
-void Renderer::ResizeAttachments() {
-    m_Swapchain->Resize();
-    delete m_DepthStencil;
-    CreateDepthStencil();
+void MeshRenderer::RenderDebugNormalMap(std::vector<Model*>& models, Camera* camera) {
+    m_Queue->SetGraphicsPipelineState(m_MeshDebugNormalMapPS);
+
+    for (auto* model : models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
+
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
+
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.View = camera->GetViewMatrix();
+            transform.Projection = camera->GetProjectionMatrix();
+            transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+
+            Material material = model->GetMaterial(mesh.MaterialIndex);
+            m_Queue->SetTexture("Normal", material.Normal->GetSRV());
+            m_Queue->SetSampler("Sampler", m_Sampler);
+
+            m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
 }
 
-void Renderer::CreateFallbackTexture() {
-    TextureDesc texDesc = {
-        .BindFlags = TEXTURE_BIND_SHADER_RESOURCE | TEXTURE_BIND_TRANSFER_DST
+void MeshRenderer::CreateCBuffers() {
+    BufferDesc transformCBufferDesc = {
+        .Size = sizeof(Transform),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
     };
+    m_TransformCBuffer = m_Device->CreateBuffer(transformCBufferDesc);
 
-    m_FallbackTexture = m_Device->CreateTexture(texDesc);
-
-    struct Color {
-        uint8_t r;
-        uint8_t g;
-        uint8_t b;
-        uint8_t a;
+    BufferDesc lightCBufferDesc = {
+        .Size = sizeof(Light),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
     };
-    Color color{};
-    color.r = 255;
-    color.a = 255;
-
-    TextureSubresourceLayers layer = {
-        .ArrayLayer = 0,
-        .ArraysCount = 1
-    };
-
-    m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_TRANSFER, {}, {
-        { m_FallbackTexture, TextureLayout::TransferDST, ACCESS_NONE, ACCESS_TRANSFER_WRITE }
-    });
-
-    m_Queue->CopyToTexture(m_FallbackTexture, sizeof(Color), &color, layer);
-
-    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER, {}, {
-        { m_FallbackTexture, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ }
-    });
+    m_LightCBuffer = m_Device->CreateBuffer(lightCBufferDesc);
 }
 
-void Renderer::CreateCubeMesh() {
+void MeshRenderer::CreateSampler() {
+    SamplerDesc samplerDesc = {};
+    m_Sampler = m_Device->CreateSampler(samplerDesc);
+}
+
+void MeshRenderer::CreatePipelines() {
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Mesh/MeshV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+        auto fragmentSource = ShaderCompiler::CompileShader("Mesh/MeshF.slang");
+        Shader fragmentShader{
+            .Data = fragmentSource.data(),
+            .Size = fragmentSource.size()
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 },
+                { "TANGENT", ValueType::Float3 },
+                { "BITANGENT", ValueType::Float3 },
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .FragmentShader = fragmentShader,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = { TextureFormat::B8G8R8A8_SRGB },
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+        m_MeshPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+    }
+
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+        auto geometrySource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBG.slang");
+        Shader geometryShader{
+            .Data = geometrySource.data(),
+            .Size = geometrySource.size()
+        };
+        auto fragmentSource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBF.slang");
+        Shader fragmentShader{
+            .Data = fragmentSource.data(),
+            .Size = fragmentSource.size()
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 },
+                { "TANGENT", ValueType::Float3 },
+                { "BITANGENT", ValueType::Float3 },
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .GeometryShader = geometryShader,
+            .FragmentShader = fragmentShader,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = { TextureFormat::B8G8R8A8_SRGB },
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+        m_MeshDebugTBNPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+    }
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+        auto geometrySource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapG.slang");
+        Shader geometryShader{
+            .Data = geometrySource.data(),
+            .Size = geometrySource.size()
+        };
+        auto fragmentSource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapF.slang");
+        Shader fragmentShader{
+            .Data = fragmentSource.data(),
+            .Size = fragmentSource.size()
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 },
+                { "TANGENT", ValueType::Float3 },
+                { "BITANGENT", ValueType::Float3 },
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .GeometryShader = geometryShader,
+            .FragmentShader = fragmentShader,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = { TextureFormat::B8G8R8A8_SRGB },
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+        m_MeshDebugNormalMapPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+    }
+}
+
+TerrainRenderer::TerrainRenderer(Device* device) {
+    m_Device = device;
+    m_Queue = m_Device->GetCommandQueue();
+
+    CreateCBuffers();
+    CreateSampler();
+    CreatePipelines();
+}
+
+TerrainRenderer::~TerrainRenderer() {
+    if (m_TransformCBuffer) delete m_TransformCBuffer;
+    if (m_LightCBuffer) delete m_LightCBuffer;
+    if (m_Sampler) delete m_Sampler;
+
+    if (m_TerrainPS) delete m_TerrainPS;
+    if (m_TerrainDebugNormalPS) delete m_TerrainDebugNormalPS;
+}
+
+void TerrainRenderer::RenderToColorBuffer(Terrain* terrain, Camera* camera, double elapsedTime) {
+    m_Queue->SetGraphicsPipelineState(m_TerrainPS);
+
+    Mesh mesh = terrain->GetMesh();
+
+    m_Queue->SetVertexBuffer(mesh.Vertex);
+    m_Queue->SetIndexBuffer(mesh.Index);
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
+    transform.View = camera->GetViewMatrix();
+    transform.Projection = camera->GetProjectionMatrix();
+    transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+    Light light{};
+    light.Directional = transform.TransInvWorldView * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
+    void* lightCBufferPtr = m_LightCBuffer->Map();
+    memcpy(lightCBufferPtr, &light, sizeof(Light));
+
+    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+    m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
+
+    m_Queue->SetTexture("Diffuse", terrain->GetTexture()->GetSRV());
+    m_Queue->SetSampler("Sampler", m_Sampler);
+
+    m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+}
+
+void TerrainRenderer::RenderDebugNormals(Terrain* terrain, Camera* camera) {
+    m_Queue->SetGraphicsPipelineState(m_TerrainDebugNormalPS);
+
+    Mesh mesh = terrain->GetMesh();
+
+    m_Queue->SetVertexBuffer(mesh.Vertex);
+    m_Queue->SetIndexBuffer(mesh.Index);
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
+    transform.View = camera->GetViewMatrix();
+    transform.Projection = camera->GetProjectionMatrix();
+    transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+
+    m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+}
+
+void TerrainRenderer::CreateCBuffers() {
+    BufferDesc transformCBufferDesc = {
+        .Size = sizeof(Transform),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
+    };
+    m_TransformCBuffer = m_Device->CreateBuffer(transformCBufferDesc);
+
+    BufferDesc lightCBufferDesc = {
+        .Size = sizeof(Light),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
+    };
+    m_LightCBuffer = m_Device->CreateBuffer(lightCBufferDesc);
+}
+
+void TerrainRenderer::CreateSampler() {
+    SamplerDesc samplerDesc = {};
+    m_Sampler = m_Device->CreateSampler(samplerDesc);
+}
+
+void TerrainRenderer::CreatePipelines() {
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Terrain/TerrainV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+        auto fragmentSource = ShaderCompiler::CompileShader("Terrain/TerrainF.slang");
+        Shader fragmentShader{
+            .Data = fragmentSource.data(),
+            .Size = fragmentSource.size()
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 }
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .FragmentShader = fragmentShader,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = { TextureFormat::B8G8R8A8_SRGB },
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+        m_TerrainPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+    }
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+        auto geometrySource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalG.slang");
+        Shader geometryShader{
+            .Data = geometrySource.data(),
+            .Size = geometrySource.size()
+        };
+        auto fragmentSource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalF.slang");
+        Shader fragmentShader{
+            .Data = fragmentSource.data(),
+            .Size = fragmentSource.size()
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 }
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .GeometryShader = geometryShader,
+            .FragmentShader = fragmentShader,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = { TextureFormat::B8G8R8A8_SRGB },
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+        m_TerrainDebugNormalPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+    }
+}
+
+SkyboxRenderer::SkyboxRenderer(Device* device) {
+    m_Device = device;
+    m_Queue = m_Device->GetCommandQueue();
+
+    CreateCBuffers();
+    CreateSampler();
+    CreatePipelines();
+
+    CreateCubeMesh();
+}
+
+SkyboxRenderer::~SkyboxRenderer() {
+    if (m_TransformCBuffer) delete m_TransformCBuffer;
+    if (m_Sampler) delete m_Sampler;
+
+    if (m_SkyboxPS) delete m_SkyboxPS;
+
+    if (m_Cube.Vertex) delete m_Cube.Vertex;
+    if (m_Cube.Index) delete m_Cube.Index;
+}
+
+void SkyboxRenderer::RenderToColorBuffer(TextureView* skybox, Camera* camera) {
+    m_Queue->SetGraphicsPipelineState(m_SkyboxPS);
+
+    m_Queue->SetVertexBuffer(m_Cube.Vertex);
+    m_Queue->SetIndexBuffer(m_Cube.Index);
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX;
+    transform.View = glm::mat4(glm::mat3(camera->GetViewMatrix()));
+    transform.Projection = camera->GetProjectionMatrix();
+    transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(transform));
+
+    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+    m_Queue->SetTexture("Skybox", skybox);
+    m_Queue->SetSampler("Sampler", m_Sampler);
+
+    m_Queue->DrawIndexedInstanced(m_Cube.NumIndices);
+}
+
+void SkyboxRenderer::CreateCBuffers() {
+    BufferDesc transformCBufferDesc = {
+        .Size = sizeof(Transform),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
+    };
+    m_TransformCBuffer = m_Device->CreateBuffer(transformCBufferDesc);
+}
+
+void SkyboxRenderer::CreateSampler() {
+    SamplerDesc samplerDesc = {};
+    m_Sampler = m_Device->CreateSampler(samplerDesc);
+}
+
+void SkyboxRenderer::CreatePipelines() {
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Skybox/SkyboxV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+        auto fragmentSource = ShaderCompiler::CompileShader("Skybox/SkyboxF.slang");
+        Shader fragmentShader{
+            .Data = fragmentSource.data(),
+            .Size = fragmentSource.size()
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 } }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::LessOrEqual
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .FragmentShader = fragmentShader,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = { TextureFormat::B8G8R8A8_SRGB },
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+        m_SkyboxPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+    }
+}
+
+void SkyboxRenderer::CreateCubeMesh() {
     glm::f32 x = 1.0f / 2.0f;
     glm::f32 y = 1.0f / 2.0f;
     glm::f32 z = 1.0f / 2.0f;
@@ -235,566 +669,4 @@ void Renderer::CreateCubeMesh() {
     { { m_Cube.Vertex, ACCESS_TRANSFER_WRITE, ACCESS_VERTEX_READ } }, {});
     m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_INDEX_INPUT,
     { { m_Cube.Index, ACCESS_TRANSFER_WRITE, ACCESS_INDEX_READ } }, {});
-}
-
-void Renderer::CreateTerrain() {
-    int width, height, nChannels;
-    unsigned char* data = stbi_load("resources/terrain_heightmap.png", &width, &height, &nChannels, STBI_default);
-
-    std::vector<VertexPositionTextureNormal> vertices;
-    std::vector<uint32_t> indices;
-
-    for (int x = 0; x < width; x++) {
-        for (int y = 0; y < height; y++) {
-            uint32_t texelIndex = (x + y * width) * nChannels;
-            unsigned char texelData = data[texelIndex];
-
-            VertexPositionTextureNormal vert{};
-            vert.Position.x = -width / 2 + x;
-            vert.Position.y = texelData * (64.0f / 256.0f) - 16.0f;
-            vert.Position.z = -height / 2 + y;
-            vert.UV.x = (float)x / (float)(width % 32);
-            vert.UV.y = (float)y / (float)(height % 32);
-
-            float hl = data[(std::max(0, x - 1) + y * width) * nChannels];
-            float hr = data[(std::min(x + 1, width) + y * width) * nChannels];
-            float hd = data[(x + std::min(y + 1, height) * width) * nChannels];
-            float hu = data[(x + std::max(0, y - 1) * width) * nChannels];
-
-            glm::vec3 normal{};
-            normal.x = hl - hr;
-            normal.y = 2.0f;
-            normal.z = hd - hu;
-            normal = glm::normalize(normal);
-            vert.Normal = normal;
-
-            vertices.push_back(vert);
-        }
-    }
-
-    for (int x = 0; x < width - 1; x++) {
-        for (int y = 0; y < height - 1; y++) {
-            indices.push_back(x + y * width);
-            indices.push_back(x + 1 + y * width);
-            indices.push_back(x + (y + 1) * width);
-            indices.push_back(x + 1 + y * width);
-            indices.push_back(x + 1 + (y + 1) * width);
-            indices.push_back(x + (y + 1) * width);
-        }
-    }
-
-    stbi_image_free(data);
-
-    BufferDesc vbDesc = {
-        .Size = vertices.size() * sizeof(VertexPositionTextureNormal),
-        .BindFlags = BUFFER_BIND_VERTEX | BUFFER_BIND_TRANSFER_DST,
-        .Stride = sizeof(VertexPositionTextureNormal)
-    };
-
-    BufferDesc ibDesc = {
-        .Size = indices.size() * sizeof(uint32_t),
-        .BindFlags = BUFFER_BIND_INDEX | BUFFER_BIND_TRANSFER_DST,
-    };
-
-    data = stbi_load("resources/ground.jpg", &width, &height, &nChannels, 4);
-
-    TextureDesc texDesc = {
-        .Width = (uint32_t)width,
-        .Height = (uint32_t)height,
-        .Format = TextureFormat::R8G8B8A8_SRGB
-    };
-
-    m_Terrain.Vertex = m_Device->CreateBuffer(vbDesc);
-    m_Terrain.Index = m_Device->CreateBuffer(ibDesc);
-    m_Terrain.NumIndices = indices.size();
-    m_TerrainTexture = m_Device->CreateTexture(texDesc);
-
-    m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_TRANSFER,
-    {}, { { m_TerrainTexture, TextureLayout::TransferDST, ACCESS_NONE, ACCESS_TRANSFER_WRITE } });
-
-    m_Queue->CopyToTexture(m_TerrainTexture, width * height * 4, data, { 0, 1 });
-    m_Queue->CopyToBuffer(m_Terrain.Vertex, vertices.size() * sizeof(VertexPositionTextureNormal), vertices.data());
-    m_Queue->CopyToBuffer(m_Terrain.Index, indices.size() * sizeof(uint32_t), indices.data());
-
-    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER,
-    {}, { { m_TerrainTexture, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ } });
-    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_VERTEX_INPUT,
-    { { m_Terrain.Vertex, ACCESS_TRANSFER_WRITE, ACCESS_VERTEX_READ } }, {});
-    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_INDEX_INPUT,
-    { { m_Terrain.Index, ACCESS_TRANSFER_WRITE, ACCESS_INDEX_READ } }, {});
-}
-
-void Renderer::CreateConstantBuffers() {
-    BufferDesc transformCBufferDesc = {
-        .Size = sizeof(Transform),
-        .BindFlags = BUFFER_BIND_UNIFORM,
-        .Usage = BufferUsage::Dynamic
-    };
-    m_TransformCBuffer = m_Device->CreateBuffer(transformCBufferDesc);
-
-    BufferDesc lightCBufferDesc = {
-        .Size = sizeof(Light),
-        .BindFlags = BUFFER_BIND_UNIFORM,
-        .Usage = BufferUsage::Dynamic
-    };
-    m_LightCBuffer = m_Device->CreateBuffer(lightCBufferDesc);
-}
-
-void Renderer::CreateSampler() {
-    SamplerDesc samplerDesc = {};
-    m_Sampler = m_Device->CreateSampler(samplerDesc);
-}
-
-void Renderer::CreateDepthStencil() {
-    TextureDesc backbufferDesc = m_Swapchain->GetCurrentBackBuffer()->GetDesc();
-    TextureDesc depthStencilDesc = {
-        .Width = backbufferDesc.Width,
-        .Height = backbufferDesc.Height,
-        .Format = TextureFormat::D32_FLOAT,
-        .BindFlags = TEXTURE_BIND_DEPTH_STENCIL
-    };
-    m_DepthStencil = m_Device->CreateTexture(depthStencilDesc);
-    m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_ALL_COMMANDS, {},
-    { { m_DepthStencil, TextureLayout::DepthStencil, ACCESS_NONE, ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE } });
-}
-
-void Renderer::CreateMeshPipelineState() {
-    auto vertexSource = ShaderCompiler::CompileShader("Mesh/MeshV.slang");
-    Shader vertexShader{
-        .Data = vertexSource.data(),
-        .Size = vertexSource.size()
-    };
-    auto fragmentSource = ShaderCompiler::CompileShader("Mesh/MeshF.slang");
-    Shader fragmentShader{
-        .Data = fragmentSource.data(),
-        .Size = fragmentSource.size()
-    };
-
-    VertexInputDesc inputDesc = {
-        {
-            { "POSITION", ValueType::Float3 },
-            { "TEXCOORD", ValueType::Float2 },
-            { "NORMAL", ValueType::Float3 },
-            { "TANGENT", ValueType::Float3 },
-            { "BITANGENT", ValueType::Float3 },
-        }
-    };
-
-    BlendDesc blendDesc = {
-        .ColorAttachments = { {} }
-    };
-
-    DepthStencilDesc depthStencilStateDesc = {
-        .DepthEnable = true,
-        .DepthWriteEnable = true,
-        .DepthCompare = CompareOp::Less
-    };
-
-    GraphicsPipelineDesc pipelineDesc = {
-        .VertexShader = vertexShader,
-        .FragmentShader = fragmentShader,
-        .VertexInput = inputDesc,
-        .DepthStencil = depthStencilStateDesc,
-        .Blend = blendDesc,
-        .ColorFormats = { m_Swapchain->GetCurrentBackBuffer()->GetDesc().Format },
-        .DepthStencilFormat = m_DepthStencil->GetDesc().Format,
-        .PrimitiveTopology = Topology::TriangleList
-    };
-    m_MeshPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
-}
-
-void Renderer::CreateMeshDebugNTBPipelineState() {
-    auto vertexSource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBV.slang");
-    Shader vertexShader{
-        .Data = vertexSource.data(),
-        .Size = vertexSource.size()
-    };
-    auto geometrySource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBG.slang");
-    Shader geometryShader{
-        .Data = geometrySource.data(),
-        .Size = geometrySource.size()
-    };
-    auto fragmentSource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBF.slang");
-    Shader fragmentShader{
-        .Data = fragmentSource.data(),
-        .Size = fragmentSource.size()
-    };
-
-    VertexInputDesc inputDesc = {
-        {
-            { "POSITION", ValueType::Float3 },
-            { "TEXCOORD", ValueType::Float2 },
-            { "NORMAL", ValueType::Float3 },
-            { "TANGENT", ValueType::Float3 },
-            { "BITANGENT", ValueType::Float3 },
-        }
-    };
-
-    BlendDesc blendDesc = {
-        .ColorAttachments = { {} }
-    };
-
-    DepthStencilDesc depthStencilStateDesc = {
-        .DepthEnable = true,
-        .DepthWriteEnable = true,
-        .DepthCompare = CompareOp::Less
-    };
-
-    GraphicsPipelineDesc pipelineDesc = {
-        .VertexShader = vertexShader,
-        .GeometryShader = geometryShader,
-        .FragmentShader = fragmentShader,
-        .VertexInput = inputDesc,
-        .DepthStencil = depthStencilStateDesc,
-        .Blend = blendDesc,
-        .ColorFormats = { m_Swapchain->GetCurrentBackBuffer()->GetDesc().Format },
-        .DepthStencilFormat = m_DepthStencil->GetDesc().Format,
-        .PrimitiveTopology = Topology::TriangleList
-    };
-    m_MeshDebugNTBPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
-}
-
-void Renderer::CreateMeshDebugNormalMapPipelineState() {
-    auto vertexSource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapV.slang");
-    Shader vertexShader{
-        .Data = vertexSource.data(),
-        .Size = vertexSource.size()
-    };
-    auto geometrySource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapG.slang");
-    Shader geometryShader{
-        .Data = geometrySource.data(),
-        .Size = geometrySource.size()
-    };
-    auto fragmentSource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapF.slang");
-    Shader fragmentShader{
-        .Data = fragmentSource.data(),
-        .Size = fragmentSource.size()
-    };
-
-    VertexInputDesc inputDesc = {
-        {
-            { "POSITION", ValueType::Float3 },
-            { "TEXCOORD", ValueType::Float2 },
-            { "NORMAL", ValueType::Float3 },
-            { "TANGENT", ValueType::Float3 },
-            { "BITANGENT", ValueType::Float3 },
-        }
-    };
-
-    BlendDesc blendDesc = {
-        .ColorAttachments = { {} }
-    };
-
-    DepthStencilDesc depthStencilStateDesc = {
-        .DepthEnable = true,
-        .DepthWriteEnable = true,
-        .DepthCompare = CompareOp::Less
-    };
-
-    GraphicsPipelineDesc pipelineDesc = {
-        .VertexShader = vertexShader,
-        .GeometryShader = geometryShader,
-        .FragmentShader = fragmentShader,
-        .VertexInput = inputDesc,
-        .DepthStencil = depthStencilStateDesc,
-        .Blend = blendDesc,
-        .ColorFormats = { m_Swapchain->GetCurrentBackBuffer()->GetDesc().Format },
-        .DepthStencilFormat = m_DepthStencil->GetDesc().Format,
-        .PrimitiveTopology = Topology::TriangleList
-    };
-    m_MeshDebugNormalMapPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
-}
-
-void Renderer::CreateTerrainPipelineState() {
-    auto vertexSource = ShaderCompiler::CompileShader("Terrain/TerrainV.slang");
-    Shader vertexShader{
-        .Data = vertexSource.data(),
-        .Size = vertexSource.size()
-    };
-    auto fragmentSource = ShaderCompiler::CompileShader("Terrain/TerrainF.slang");
-    Shader fragmentShader{
-        .Data = fragmentSource.data(),
-        .Size = fragmentSource.size()
-    };
-
-    VertexInputDesc inputDesc = {
-        {
-            { "POSITION", ValueType::Float3 },
-            { "TEXCOORD", ValueType::Float2 },
-            { "NORMAL", ValueType::Float3 }
-        }
-    };
-
-    BlendDesc blendDesc = {
-        .ColorAttachments = { {} }
-    };
-
-    DepthStencilDesc depthStencilStateDesc = {
-        .DepthEnable = true,
-        .DepthWriteEnable = true,
-        .DepthCompare = CompareOp::Less
-    };
-
-    GraphicsPipelineDesc pipelineDesc = {
-        .VertexShader = vertexShader,
-        .FragmentShader = fragmentShader,
-        .VertexInput = inputDesc,
-        .DepthStencil = depthStencilStateDesc,
-        .Blend = blendDesc,
-        .ColorFormats = { m_Swapchain->GetCurrentBackBuffer()->GetDesc().Format },
-        .DepthStencilFormat = m_DepthStencil->GetDesc().Format,
-        .PrimitiveTopology = Topology::TriangleList
-    };
-    m_TerrainPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
-}
-
-void Renderer::CreateTerrainDebugNormalPipelineState() {
-    auto vertexSource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalV.slang");
-    Shader vertexShader{
-        .Data = vertexSource.data(),
-        .Size = vertexSource.size()
-    };
-    auto geometrySource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalG.slang");
-    Shader geometryShader{
-        .Data = geometrySource.data(),
-        .Size = geometrySource.size()
-    };
-    auto fragmentSource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalF.slang");
-    Shader fragmentShader{
-        .Data = fragmentSource.data(),
-        .Size = fragmentSource.size()
-    };
-
-    VertexInputDesc inputDesc = {
-        {
-            { "POSITION", ValueType::Float3 },
-            { "TEXCOORD", ValueType::Float2 },
-            { "NORMAL", ValueType::Float3 }
-        }
-    };
-
-    BlendDesc blendDesc = {
-        .ColorAttachments = { {} }
-    };
-
-    DepthStencilDesc depthStencilStateDesc = {
-        .DepthEnable = true,
-        .DepthWriteEnable = true,
-        .DepthCompare = CompareOp::Less
-    };
-
-    GraphicsPipelineDesc pipelineDesc = {
-        .VertexShader = vertexShader,
-        .GeometryShader = geometryShader,
-        .FragmentShader = fragmentShader,
-        .VertexInput = inputDesc,
-        .DepthStencil = depthStencilStateDesc,
-        .Blend = blendDesc,
-        .ColorFormats = { m_Swapchain->GetCurrentBackBuffer()->GetDesc().Format },
-        .DepthStencilFormat = m_DepthStencil->GetDesc().Format,
-        .PrimitiveTopology = Topology::TriangleList
-    };
-    m_TerrainDebugNormalPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
-}
-
-void Renderer::CreateSkyboxPipelineState() {
-    auto vertexSource = ShaderCompiler::CompileShader("Skybox/SkyboxV.slang");
-    Shader vertexShader{
-        .Data = vertexSource.data(),
-        .Size = vertexSource.size()
-    };
-    auto fragmentSource = ShaderCompiler::CompileShader("Skybox/SkyboxF.slang");
-    Shader fragmentShader{
-        .Data = fragmentSource.data(),
-        .Size = fragmentSource.size()
-    };
-
-    VertexInputDesc inputDesc = {
-        {
-            { "POSITION", ValueType::Float3 },
-            { "TEXCOORD", ValueType::Float2 },
-            { "NORMAL", ValueType::Float3 } }
-    };
-
-    BlendDesc blendDesc = {
-        .ColorAttachments = { {} }
-    };
-
-    DepthStencilDesc depthStencilStateDesc = {
-        .DepthEnable = true,
-        .DepthWriteEnable = true,
-        .DepthCompare = CompareOp::LessOrEqual
-    };
-
-    GraphicsPipelineDesc pipelineDesc = {
-        .VertexShader = vertexShader,
-        .FragmentShader = fragmentShader,
-        .VertexInput = inputDesc,
-        .DepthStencil = depthStencilStateDesc,
-        .Blend = blendDesc,
-        .ColorFormats = { m_Swapchain->GetCurrentBackBuffer()->GetDesc().Format },
-        .DepthStencilFormat = m_DepthStencil->GetDesc().Format,
-        .PrimitiveTopology = Topology::TriangleList
-    };
-    m_SkyboxPipelineState = m_Device->CreateGraphicsPipelineState(pipelineDesc);
-}
-
-void Renderer::RenderMeshes() {
-    m_Queue->SetGraphicsPipelineState(m_MeshPipelineState);
-
-    for (auto* model : m_Models) {
-        for (int i = 0; i < model->GetNumMeshes(); i++) {
-            Mesh mesh = model->GetMesh(i);
-
-            m_Queue->SetVertexBuffer(mesh.Vertex);
-            m_Queue->SetIndexBuffer(mesh.Index);
-
-            Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.View = m_Camera->GetViewMatrix();
-            transform.Projection = m_Camera->GetProjectionMatrix();
-            transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-            void* transformCBufferPtr = m_TransformCBuffer->Map();
-            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-            Light light{};
-            light.Directional = transform.TransInvWorldView * glm::vec4(cos(m_ElapsedTime), 0.0f, sin(m_ElapsedTime), 1.0f);
-            void* lightCBufferPtr = m_LightCBuffer->Map();
-            memcpy(lightCBufferPtr, &light, sizeof(Light));
-
-            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-            m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
-
-            Material material = model->GetMaterial(mesh.MaterialIndex);
-            m_Queue->SetTexture("Diffuse", material.Diffuse ? material.Diffuse->GetSRV() : m_FallbackTexture->GetSRV());
-            m_Queue->SetTexture("Normal", material.Normal ? material.Normal->GetSRV() : m_FallbackTexture->GetSRV());
-            m_Queue->SetSampler("Sampler", m_Sampler);
-
-            m_Queue->DrawIndexedInstanced(mesh.NumIndices);
-        }
-    }
-}
-
-void Renderer::RenderTerrain() {
-    m_Queue->SetGraphicsPipelineState(m_TerrainPipelineState);
-
-    m_Queue->SetVertexBuffer(m_Terrain.Vertex);
-    m_Queue->SetIndexBuffer(m_Terrain.Index);
-
-    Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX;
-    transform.View = m_Camera->GetViewMatrix();
-    transform.Projection = m_Camera->GetProjectionMatrix();
-    transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-    void* transformCBufferPtr = m_TransformCBuffer->Map();
-    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-    Light light{};
-    light.Directional = transform.TransInvWorldView * glm::vec4(cos(m_ElapsedTime), 0.0f, sin(m_ElapsedTime), 1.0f);
-    void* lightCBufferPtr = m_LightCBuffer->Map();
-    memcpy(lightCBufferPtr, &light, sizeof(Light));
-
-    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-    m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
-
-    m_Queue->SetTexture("Diffuse", m_TerrainTexture->GetSRV());
-    m_Queue->SetSampler("Sampler", m_Sampler);
-
-    m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
-}
-
-void Renderer::RenderSkybox() {
-    m_Queue->SetGraphicsPipelineState(m_SkyboxPipelineState);
-
-    m_Queue->SetVertexBuffer(m_Cube.Vertex);
-    m_Queue->SetIndexBuffer(m_Cube.Index);
-
-    Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX;
-    transform.View = glm::mat4(glm::mat3(m_Camera->GetViewMatrix()));
-    transform.Projection = m_Camera->GetProjectionMatrix();
-    transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-    void* transformCBufferPtr = m_TransformCBuffer->Map();
-    memcpy(transformCBufferPtr, &transform, sizeof(transform));
-
-    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-    m_Queue->SetTexture("Skybox", m_Skybox);
-    m_Queue->SetSampler("Sampler", m_Sampler);
-
-    m_Queue->DrawIndexedInstanced(m_Cube.NumIndices);
-}
-
-void Renderer::RenderDebugInfo() {
-    m_Queue->SetGraphicsPipelineState(m_MeshDebugNormalMapPipelineState);
-
-    for (auto* model : m_Models) {
-        for (int i = 0; i < model->GetNumMeshes(); i++) {
-            Mesh mesh = model->GetMesh(i);
-
-            m_Queue->SetVertexBuffer(mesh.Vertex);
-            m_Queue->SetIndexBuffer(mesh.Index);
-
-            Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.View = m_Camera->GetViewMatrix();
-            transform.Projection = m_Camera->GetProjectionMatrix();
-            transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-            void* transformCBufferPtr = m_TransformCBuffer->Map();
-            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-
-            Material material = model->GetMaterial(mesh.MaterialIndex);
-            m_Queue->SetTexture("Normal", material.Normal ? material.Normal->GetSRV() : m_FallbackTexture->GetSRV());
-            m_Queue->SetSampler("Sampler", m_Sampler);
-
-            //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
-        }
-    }
-
-    m_Queue->SetGraphicsPipelineState(m_MeshDebugNTBPipelineState);
-
-    for (auto* model : m_Models) {
-        for (int i = 0; i < model->GetNumMeshes(); i++) {
-            Mesh mesh = model->GetMesh(i);
-
-            m_Queue->SetVertexBuffer(mesh.Vertex);
-            m_Queue->SetIndexBuffer(mesh.Index);
-
-            Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.View = m_Camera->GetViewMatrix();
-            transform.Projection = m_Camera->GetProjectionMatrix();
-            transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-            void* transformCBufferPtr = m_TransformCBuffer->Map();
-            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-
-            //m_Queue->DrawIndexedInstanced(mesh.NumIndices);
-        }
-    }
-
-    m_Queue->SetGraphicsPipelineState(m_TerrainDebugNormalPipelineState);
-
-    m_Queue->SetVertexBuffer(m_Terrain.Vertex);
-    m_Queue->SetIndexBuffer(m_Terrain.Index);
-
-    Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX;
-    transform.View = m_Camera->GetViewMatrix();
-    transform.Projection = m_Camera->GetProjectionMatrix();
-    transform.TransInvWorldView = glm::transpose(glm::inverse(m_Camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
-
-    void* transformCBufferPtr = m_TransformCBuffer->Map();
-    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
-
-    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-
-    //m_Queue->DrawIndexedInstanced(m_Terrain.NumIndices);
 }

@@ -16,76 +16,83 @@
 #define SYSTEM_FIX_MATRIX glm::scale(glm::mat4(1.0f), { 1.0f, -1.0f, 1.0f })
 #endif
 
-class Renderer {
+class MeshRenderer {
 public:
-    Renderer(Device* device, CommandQueue* queue, Swapchain* swapchain);
-    ~Renderer();
+    MeshRenderer(Device* device);
+    ~MeshRenderer();
 
-    void AddModel(Model* model);
-
-    void Render(double time);
-
-    void ResizeAttachments();
-
-    void SetCamera(Camera* camera) { m_Camera = camera; }
-    void SetSkybox(TextureView* skybox) { m_Skybox = skybox; }
+    void RenderToColorBuffer(std::vector<Model*>& models, Camera* camera, double elapsedTime);
+    void RenderDebugTBN(std::vector<Model*>& models, Camera* camera);
+    void RenderDebugNormalMap(std::vector<Model*>& models, Camera* camera);
 
 private:
-    void CreateFallbackTexture();
-    void CreateCubeMesh();
-    void CreateTerrain();
-
-    void CreateConstantBuffers();
+    void CreateCBuffers();
     void CreateSampler();
-
-    void CreateDepthStencil();
-
-    void CreateMeshPipelineState();
-    void CreateMeshDebugNTBPipelineState();
-    void CreateMeshDebugNormalMapPipelineState();
-
-    void CreateTerrainPipelineState();
-    void CreateTerrainDebugNormalPipelineState();
-
-    void CreateSkyboxPipelineState();
-
-    void RenderMeshes();
-    void RenderTerrain();
-    void RenderSkybox();
-
-    void RenderDebugInfo();
+    void CreatePipelines();
 
 private:
     Device* m_Device = nullptr;
     CommandQueue* m_Queue = nullptr;
-    Swapchain* m_Swapchain = nullptr;
-
-    Camera* m_Camera = nullptr;
-
-    std::vector<Model*> m_Models;
-    TextureView* m_Skybox = nullptr;
 
     Buffer* m_TransformCBuffer = nullptr;
     Buffer* m_LightCBuffer = nullptr;
     Sampler* m_Sampler = nullptr;
 
-    Texture* m_DepthStencil = nullptr;
+    GraphicsPipelineState* m_MeshPS = nullptr;
+    GraphicsPipelineState* m_MeshDebugTBNPS = nullptr;
+    GraphicsPipelineState* m_MeshDebugNormalMapPS = nullptr;
 
-    GraphicsPipelineState* m_MeshPipelineState = nullptr;
-    GraphicsPipelineState* m_MeshDebugNTBPipelineState = nullptr;
-    GraphicsPipelineState* m_MeshDebugNormalMapPipelineState = nullptr;
+};
 
-    GraphicsPipelineState* m_TerrainPipelineState = nullptr;
-    GraphicsPipelineState* m_TerrainDebugNormalPipelineState = nullptr;
+class TerrainRenderer {
+public:
+    TerrainRenderer(Device* device);
+    ~TerrainRenderer();
 
-    GraphicsPipelineState* m_SkyboxPipelineState = nullptr;
+    void RenderToColorBuffer(Terrain* terrain, Camera* camera, double elapsedTime);
+    void RenderDebugNormals(Terrain* terrain, Camera* camera);
 
-    Texture* m_FallbackTexture = nullptr;
+private:
+    void CreateCBuffers();
+    void CreateSampler();
+    void CreatePipelines();
+
+private:
+    Device* m_Device = nullptr;
+    CommandQueue* m_Queue = nullptr;
+
+    Buffer* m_TransformCBuffer = nullptr;
+    Buffer* m_LightCBuffer = nullptr;
+    Sampler* m_Sampler = nullptr;
+
+    GraphicsPipelineState* m_TerrainPS = nullptr;
+    GraphicsPipelineState* m_TerrainDebugNormalPS = nullptr;
+
+};
+
+class SkyboxRenderer {
+public:
+    SkyboxRenderer(Device* device);
+    ~SkyboxRenderer();
+
+    void RenderToColorBuffer(TextureView* skybox, Camera* camera);
+
+private:
+    void CreateCBuffers();
+    void CreateSampler();
+    void CreatePipelines();
+
+    void CreateCubeMesh();
+
+private:
+    Device* m_Device = nullptr;
+    CommandQueue* m_Queue = nullptr;
+
+    Buffer* m_TransformCBuffer = nullptr;
+    Sampler* m_Sampler = nullptr;
+
+    GraphicsPipelineState* m_SkyboxPS = nullptr;
     Mesh m_Cube;
-    Texture* m_TerrainTexture = nullptr;
-    Mesh m_Terrain{};
-
-    double m_ElapsedTime = 0.0f;
 
 };
 

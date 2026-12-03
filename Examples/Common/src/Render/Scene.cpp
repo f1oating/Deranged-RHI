@@ -159,3 +159,110 @@ void Model::LoadModel(const char* path) {
         m_Meshes.push_back(mesh);
     }
 }
+
+Terrain::Terrain(const char* path, Device* device, CommandQueue* queue) {
+    m_Device = device;
+    m_Queue = queue;
+
+    GenerateFromHeightMap(path);
+}
+
+Terrain::~Terrain() {
+    if (m_Texture) delete m_Texture;
+    if (m_Mesh.Vertex) delete m_Mesh.Vertex;
+    if (m_Mesh.Index) delete m_Mesh.Index;
+}
+
+glm::mat4 Terrain::GetWorldMatrix() {
+    glm::mat4 worldMatrix = glm::mat4(1.0f);
+    worldMatrix = glm::translate(worldMatrix, m_Position);
+    worldMatrix = glm::scale(worldMatrix, m_Scale);
+    return worldMatrix;
+}
+
+void Terrain::GenerateFromHeightMap(const char* path) {
+    int width, height, nChannels;
+    unsigned char* data = stbi_load(path, &width, &height, &nChannels, STBI_default);
+
+    std::vector<VertexPositionTextureNormal> vertices;
+    std::vector<uint32_t> indices;
+
+    for (int x = 0; x < width; x++) {
+        for (int y = 0; y < height; y++) {
+            uint32_t texelIndex = (x + y * width) * nChannels;
+            unsigned char texelData = data[texelIndex];
+
+            VertexPositionTextureNormal vert{};
+            vert.Position.x = -width / 2 + x;
+            vert.Position.y = texelData * (64.0f / 256.0f) - 16.0f;
+            vert.Position.z = -height / 2 + y;
+            vert.UV.x = (float)x / (float)(width % 32);
+            vert.UV.y = (float)y / (float)(height % 32);
+
+            float hl = data[(std::max(0, x - 1) + y * width) * nChannels];
+            float hr = data[(std::min(x + 1, width) + y * width) * nChannels];
+            float hd = data[(x + std::min(y + 1, height) * width) * nChannels];
+            float hu = data[(x + std::max(0, y - 1) * width) * nChannels];
+
+            glm::vec3 normal{};
+            normal.x = hl - hr;
+            normal.y = 2.0f;
+            normal.z = hd - hu;
+            normal = glm::normalize(normal);
+            vert.Normal = normal;
+
+            vertices.push_back(vert);
+        }
+    }
+
+    for (int x = 0; x < width - 1; x++) {
+        for (int y = 0; y < height - 1; y++) {
+            indices.push_back(x + y * width);
+            indices.push_back(x + 1 + y * width);
+            indices.push_back(x + (y + 1) * width);
+            indices.push_back(x + 1 + y * width);
+            indices.push_back(x + 1 + (y + 1) * width);
+            indices.push_back(x + (y + 1) * width);
+        }
+    }
+
+    stbi_image_free(data);
+
+    BufferDesc vbDesc = {
+        .Size = vertices.size() * sizeof(VertexPositionTextureNormal),
+        .BindFlags = BUFFER_BIND_VERTEX | BUFFER_BIND_TRANSFER_DST,
+        .Stride = sizeof(VertexPositionTextureNormal)
+    };
+
+    BufferDesc ibDesc = {
+        .Size = indices.size() * sizeof(uint32_t),
+        .BindFlags = BUFFER_BIND_INDEX | BUFFER_BIND_TRANSFER_DST,
+    };
+
+    data = stbi_load("resources/ground.jpg", &width, &height, &nChannels, 4);
+
+    TextureDesc texDesc = {
+        .Width = (uint32_t)width,
+        .Height = (uint32_t)height,
+        .Format = TextureFormat::R8G8B8A8_SRGB
+    };
+
+    m_Mesh.Vertex = m_Device->CreateBuffer(vbDesc);
+    m_Mesh.Index = m_Device->CreateBuffer(ibDesc);
+    m_Mesh.NumIndices = indices.size();
+    m_Texture = m_Device->CreateTexture(texDesc);
+
+    m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_TRANSFER,
+    {}, { { m_Texture, TextureLayout::TransferDST, ACCESS_NONE, ACCESS_TRANSFER_WRITE } });
+
+    m_Queue->CopyToTexture(m_Texture, width * height * 4, data, { 0, 1 });
+    m_Queue->CopyToBuffer(m_Mesh.Vertex, vertices.size() * sizeof(VertexPositionTextureNormal), vertices.data());
+    m_Queue->CopyToBuffer(m_Mesh.Index, indices.size() * sizeof(uint32_t), indices.data());
+
+    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER,
+    {}, { { m_Texture, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ } });
+    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_VERTEX_INPUT,
+    { { m_Mesh.Vertex, ACCESS_TRANSFER_WRITE, ACCESS_VERTEX_READ } }, {});
+    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_INDEX_INPUT,
+    { { m_Mesh.Index, ACCESS_TRANSFER_WRITE, ACCESS_INDEX_READ } }, {});
+}

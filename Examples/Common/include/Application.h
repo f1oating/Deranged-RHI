@@ -8,7 +8,7 @@
 #include "Device.h"
 #include "Render/Camera.h"
 #include <GLFW/glfw3.h>
-#include "Render/Renderer.h"
+#include "System.h"
 
 class Application {
 public:
@@ -19,7 +19,6 @@ public:
 
     Device* GetDevice() const { return m_Device; }
     CommandQueue* GetQueue() const { return m_Queue; }
-    Swapchain* GetSwapchain() const { return m_Swapchain; }
 
     Camera* GetCamera() { return &m_Camera; }
 
@@ -42,9 +41,8 @@ private:
 
     Device* m_Device = nullptr;
     CommandQueue* m_Queue = nullptr;
-    Swapchain* m_Swapchain = nullptr;
 
-    Renderer* m_Renderer = nullptr;
+    RenderSystem* m_RenderSystem = nullptr;
 
     Camera m_Camera;
 
