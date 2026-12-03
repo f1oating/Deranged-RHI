@@ -9,7 +9,7 @@
 #include <Device.h>
 #include <vector>
 
-struct VertexPositionTexture {
+struct VertexPositionTextureTBN {
     glm::vec3 Position;
     glm::vec2 UV;
     glm::vec3 Normal;
@@ -21,6 +21,11 @@ struct VertexPositionTextureNormal {
     glm::vec3 Position;
     glm::vec2 UV;
     glm::vec3 Normal;
+};
+
+struct VertexPositionTexture {
+    glm::vec3 Position;
+    glm::vec2 UV;
 };
 
 struct Material {

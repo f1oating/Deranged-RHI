@@ -36,6 +36,7 @@ private:
     MeshRenderer* m_MeshRenderer = nullptr;
     TerrainRenderer* m_TerrainRenderer = nullptr;
     SkyboxRenderer* m_SkyboxRenderer = nullptr;
+    PostEffectRenderer* m_PostEffectRenderer = nullptr;
 
 };
 

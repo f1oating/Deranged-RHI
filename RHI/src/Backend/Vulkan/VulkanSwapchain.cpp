@@ -145,7 +145,7 @@ void VulkanSwapchain::CreateSwapchain() {
 
     int surfaceFormatIndex = -1;
     for (int i = 0; i < surfaceFormatCount; i++) {
-        if (surfaceFormats[i].format == VK_FORMAT_B8G8R8A8_SRGB) {
+        if (surfaceFormats[i].format == VK_FORMAT_B8G8R8A8_UNORM) {
             surfaceFormatIndex = i;
         }
     }
@@ -183,7 +183,7 @@ void VulkanSwapchain::CreateSwapchain() {
             .MipLevels = 1,
             .ArrayLayers = 1,
             .Samples = 1,
-            .Format = TextureFormat::B8G8R8A8_SRGB,
+            .Format = TextureFormat::B8G8R8A8_UNORM,
             .BindFlags = TEXTURE_BIND_RENDER_TARGET
         };
         m_Textures[i] = new VulkanTexture(desc, m_Device, swapchainImages[i]);

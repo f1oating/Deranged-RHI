@@ -109,11 +109,11 @@ void Model::LoadModel(const char* path) {
     for (int meshIndex = 0; meshIndex < aiScene->mNumMeshes; meshIndex++) {
         aiMesh* aiMesh = aiScene->mMeshes[meshIndex];
 
-        std::vector<VertexPositionTexture> vertices;
+        std::vector<VertexPositionTextureTBN> vertices;
         std::vector<uint32_t> indices;
 
         for (uint32_t i = 0; i < aiMesh->mNumVertices; ++i) {
-            VertexPositionTexture vertex{};
+            VertexPositionTextureTBN vertex{};
 
             vertex.Position = { aiMesh->mVertices[i].x, aiMesh->mVertices[i].y, aiMesh->mVertices[i].z };
             vertex.UV = { aiMesh->mTextureCoords[0][i].x, aiMesh->mTextureCoords[0][i].y };
@@ -132,9 +132,9 @@ void Model::LoadModel(const char* path) {
         }
 
         BufferDesc vertexDesc = {
-            .Size = vertices.size() * sizeof(VertexPositionTexture),
+            .Size = vertices.size() * sizeof(VertexPositionTextureTBN),
             .BindFlags = BUFFER_BIND_VERTEX | BUFFER_BIND_TRANSFER_DST,
-            .Stride = sizeof(VertexPositionTexture),
+            .Stride = sizeof(VertexPositionTextureTBN),
         };
 
         BufferDesc indexDesc = {
@@ -148,7 +148,7 @@ void Model::LoadModel(const char* path) {
         mesh.MaterialIndex = 0;
         mesh.NumIndices = indices.size();
 
-        m_Queue->CopyToBuffer(mesh.Vertex, vertices.size() * sizeof(VertexPositionTexture), vertices.data());
+        m_Queue->CopyToBuffer(mesh.Vertex, vertices.size() * sizeof(VertexPositionTextureTBN), vertices.data());
         m_Queue->CopyToBuffer(mesh.Index, indices.size() * sizeof(uint32_t), indices.data());
 
         m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_VERTEX_INPUT,

@@ -96,4 +96,28 @@ private:
 
 };
 
+class PostEffectRenderer {
+public:
+    PostEffectRenderer(Device* device);
+    ~PostEffectRenderer();
+
+    void RenderToBackBuffer(Texture* colorbuffer);
+
+private:
+    void CreateSampler();
+    void CreatePipelines();
+
+    void CreateFullScreenQuad();
+
+private:
+    Device* m_Device = nullptr;
+    CommandQueue* m_Queue = nullptr;
+
+    Sampler* m_Sampler = nullptr;
+
+    GraphicsPipelineState* m_PostEffectPS = nullptr;
+    Mesh m_FullScreenQuad;
+
+};
+
 #endif //DERANGED_RHI_RENDERER_H
