@@ -323,7 +323,7 @@ inline D3D12_BARRIER_SYNC ToD3D12BarrierSync(uint32_t flags) {
         dxFlags |= D3D12_BARRIER_SYNC_PIXEL_SHADING;
     }
     if (flags & PIPELINE_STAGE_EARLY_FRAGMENT_TESTS) {
-        dxFlags |= D3D12_BARRIER_SYNC_PIXEL_SHADING;
+        dxFlags |= D3D12_BARRIER_SYNC_DEPTH_STENCIL;
     }
     if (flags & PIPELINE_STAGE_LATE_FRAGMENT_TESTS) {
         dxFlags |= D3D12_BARRIER_SYNC_DEPTH_STENCIL;

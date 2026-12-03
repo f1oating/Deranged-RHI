@@ -384,9 +384,9 @@ void DX12CommandQueue::BoundDirtyResources() {
         for (auto* view : m_RTVs) {
             rtvHandles.push_back(view->GetAllocation().GetCPUHandle(0));
         }
-        D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = m_DSV->GetAllocation().GetCPUHandle(0);
+        D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = m_DSV ? m_DSV->GetAllocation().GetCPUHandle(0) : D3D12_CPU_DESCRIPTOR_HANDLE{};
         m_CommandList->OMSetRenderTargets(rtvHandles.size(),
-        rtvHandles.data(), false, &dsvHandle);
+        rtvHandles.data(), false, m_DSV ? &dsvHandle : nullptr);
     }
 }
 
