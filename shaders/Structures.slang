@@ -9,3 +9,7 @@ struct Transform {
 struct Light {
     float3 Directional; // in view space
 }
+
+struct Exposure {
+    float Exposure;
+}

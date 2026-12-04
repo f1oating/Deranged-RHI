@@ -104,6 +104,7 @@ public:
     void RenderToBackBuffer(Texture* colorbuffer);
 
 private:
+    void CreateCBuffers();
     void CreateSampler();
     void CreatePipelines();
 
@@ -113,6 +114,7 @@ private:
     Device* m_Device = nullptr;
     CommandQueue* m_Queue = nullptr;
 
+    Buffer* m_ExposureCBuffer = nullptr;
     Sampler* m_Sampler = nullptr;
 
     GraphicsPipelineState* m_PostEffectPS = nullptr;

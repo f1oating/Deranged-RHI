@@ -675,6 +675,7 @@ PostEffectRenderer::PostEffectRenderer(Device* device) {
     m_Device = device;
     m_Queue = m_Device->GetCommandQueue();
 
+    CreateCBuffers();
     CreateSampler();
     CreatePipelines();
 
@@ -682,6 +683,7 @@ PostEffectRenderer::PostEffectRenderer(Device* device) {
 }
 
 PostEffectRenderer::~PostEffectRenderer() {
+    if (m_ExposureCBuffer) delete m_ExposureCBuffer;
     if (m_Sampler) delete m_Sampler;
 
     if (m_PostEffectPS) delete m_PostEffectPS;
@@ -696,10 +698,24 @@ void PostEffectRenderer::RenderToBackBuffer(Texture* colorbuffer) {
     m_Queue->SetVertexBuffer(m_FullScreenQuad.Vertex);
     m_Queue->SetIndexBuffer(m_FullScreenQuad.Index);
 
+    float exposure = 1.0f;
+    void* exposureCBufferPtr = m_ExposureCBuffer->Map();
+    memcpy(exposureCBufferPtr, &exposure, sizeof(float));
+
+    m_Queue->SetConstantBuffer("ExposureBuffer", m_ExposureCBuffer);
     m_Queue->SetTexture("Color", colorbuffer->GetSRV());
     m_Queue->SetSampler("Sampler", m_Sampler);
 
     m_Queue->DrawIndexedInstanced(m_FullScreenQuad.NumIndices);
+}
+
+void PostEffectRenderer::CreateCBuffers() {
+    BufferDesc exposureCBufferDesc = {
+        .Size = sizeof(float),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
+    };
+    m_ExposureCBuffer = m_Device->CreateBuffer(exposureCBufferDesc);
 }
 
 void PostEffectRenderer::CreateSampler() {
