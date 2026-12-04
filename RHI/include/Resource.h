@@ -37,8 +37,9 @@ enum TextureBind : uint8_t {
     TEXTURE_BIND_SHADER_RESOURCE = 1 << 0,
     TEXTURE_BIND_RENDER_TARGET = 1 << 1,
     TEXTURE_BIND_DEPTH_STENCIL = 1 << 2,
-    TEXTURE_BIND_TRANSFER_SRC = 1 << 3,
-    TEXTURE_BIND_TRANSFER_DST = 1 << 4,
+    TEXTURE_BIND_STORAGE = 1 << 3,
+    TEXTURE_BIND_TRANSFER_SRC = 1 << 4,
+    TEXTURE_BIND_TRANSFER_DST = 1 << 5,
 };
 
 enum class TextureDimension {
@@ -52,8 +53,9 @@ enum BufferBind : uint8_t {
     BUFFER_BIND_VERTEX = 1 << 0,
     BUFFER_BIND_INDEX = 1 << 1,
     BUFFER_BIND_UNIFORM =  1 << 2,
-    BUFFER_BIND_TRANSFER_SRC = 1 << 3,
-    BUFFER_BIND_TRANSFER_DST = 1 << 4,
+    BUFFER_BIND_STORAGE = 1 << 3,
+    BUFFER_BIND_TRANSFER_SRC = 1 << 4,
+    BUFFER_BIND_TRANSFER_DST = 1 << 5,
 };
 
 enum class BufferUsage {
@@ -92,6 +94,7 @@ public:
     virtual TextureView* GetRTV() = 0;
     virtual TextureView* GetDSV() = 0;
     virtual TextureView* GetSRV() = 0;
+    virtual TextureView* GetUAV() = 0;
 
     virtual TextureDesc GetDesc() = 0;
 
@@ -100,7 +103,8 @@ public:
 enum class TextureViewType {
     RTV,
     DSV,
-    SRV
+    SRV,
+    UAV
 };
 
 struct TextureViewDesc {
@@ -139,6 +143,7 @@ public:
 
 enum class TextureLayout {
     Undefined,
+    General,
     TransferSRC,
     TransferDST,
     ShaderResource,
@@ -167,14 +172,15 @@ enum PipelineStageFlags : uint32_t {
     PIPELINE_STAGE_INDEX_INPUT = 1 << 1,
     PIPELINE_STAGE_VERTEX_INPUT = 1 << 2,
     PIPELINE_STAGE_VERTEX_SHADER = 1 << 3,
-    PIPELINE_STAGE_FRAGMENT_SHADER = 1 << 4,
-    PIPELINE_STAGE_EARLY_FRAGMENT_TESTS = 1 << 5,
-    PIPELINE_STAGE_LATE_FRAGMENT_TESTS = 1 << 6,
-    PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT = 1 << 7,
-    PIPELINE_STAGE_COMPUTE_SHADER = 1 << 8,
-    PIPELINE_STAGE_TRANSFER = 1 << 9,
-    PIPELINE_STAGE_ALL_GRAPHICS = 1 << 10,
-    PIPELINE_STAGE_ALL_COMMANDS = 1 << 11
+    PIPELINE_STAGE_GEOMETRY_SHADER = 1 << 4,
+    PIPELINE_STAGE_FRAGMENT_SHADER = 1 << 5,
+    PIPELINE_STAGE_EARLY_FRAGMENT_TESTS = 1 << 6,
+    PIPELINE_STAGE_LATE_FRAGMENT_TESTS = 1 << 7,
+    PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT = 1 << 8,
+    PIPELINE_STAGE_COMPUTE_SHADER = 1 << 9,
+    PIPELINE_STAGE_TRANSFER = 1 << 10,
+    PIPELINE_STAGE_ALL_GRAPHICS = 1 << 11,
+    PIPELINE_STAGE_ALL_COMMANDS = 1 << 12
 };
 
 struct TextureSubresourceLayers {

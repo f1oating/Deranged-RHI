@@ -24,6 +24,7 @@ public:
     TextureView* GetRTV() override;
     TextureView* GetDSV() override;
     TextureView* GetSRV() override;
+    TextureView* GetUAV() override;
 
     TextureDesc GetDesc() override;
 
@@ -47,6 +48,7 @@ private:
     VulkanTextureView* m_RTV = nullptr;
     VulkanTextureView* m_DSV = nullptr;
     VulkanTextureView* m_SRV = nullptr;
+    VulkanTextureView* m_UAV = nullptr;
 
     TextureLayout m_Layout = TextureLayout::Undefined;
     VkImageAspectFlags m_AspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -292,6 +294,8 @@ inline VkImageLayout ToVkImageLayout(TextureLayout layout) {
     switch (layout) {
         case TextureLayout::Undefined:
             return VK_IMAGE_LAYOUT_UNDEFINED;
+        case TextureLayout::General:
+            return VK_IMAGE_LAYOUT_GENERAL;
         case TextureLayout::TransferSRC:
             return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         case TextureLayout::TransferDST:
@@ -352,7 +356,6 @@ inline VkAccessFlags ToVkAccess(uint32_t flags) {
 inline VkPipelineStageFlags ToVkStage(uint32_t flags) {
     VkPipelineStageFlags vkFlags = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 
-
     if (flags & PIPELINE_STAGE_NONE) {
         vkFlags |= VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
     }
@@ -361,6 +364,9 @@ inline VkPipelineStageFlags ToVkStage(uint32_t flags) {
     }
     if (flags & PIPELINE_STAGE_VERTEX_SHADER) {
         vkFlags |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+    }
+    if (flags & PIPELINE_STAGE_GEOMETRY_SHADER) {
+        vkFlags |= VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT;
     }
     if (flags & PIPELINE_STAGE_FRAGMENT_SHADER) {
         vkFlags |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
@@ -402,6 +408,9 @@ inline VkImageUsageFlags ToVkImageUsageFlags(uint8_t flags) {
     if (flags & TEXTURE_BIND_DEPTH_STENCIL) {
         vkFlags |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     }
+    if (flags & TEXTURE_BIND_STORAGE) {
+        vkFlags |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
     if (flags & TEXTURE_BIND_TRANSFER_SRC) {
         vkFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     }
@@ -423,6 +432,9 @@ inline VkBufferUsageFlags ToVkBufferUsageFlags(uint8_t flags) {
     }
     if (flags & BUFFER_BIND_UNIFORM) {
         vkFlags |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+    }
+    if (flags & BUFFER_BIND_STORAGE) {
+        vkFlags |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     }
     if (flags & BUFFER_BIND_TRANSFER_SRC) {
         vkFlags |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;

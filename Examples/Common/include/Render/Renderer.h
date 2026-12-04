@@ -101,24 +101,20 @@ public:
     PostEffectRenderer(Device* device);
     ~PostEffectRenderer();
 
-    void RenderToBackBuffer(Texture* colorbuffer);
+    void RenderToBackBuffer(Texture* colorbuffer, Texture* backbuffer);
 
 private:
     void CreateCBuffers();
-    void CreateSampler();
     void CreatePipelines();
 
-    void CreateFullScreenQuad();
 
 private:
     Device* m_Device = nullptr;
     CommandQueue* m_Queue = nullptr;
 
     Buffer* m_ExposureCBuffer = nullptr;
-    Sampler* m_Sampler = nullptr;
 
-    GraphicsPipelineState* m_PostEffectPS = nullptr;
-    Mesh m_FullScreenQuad;
+    ComputePipelineState* m_PostEffectPS = nullptr;
 
 };
 

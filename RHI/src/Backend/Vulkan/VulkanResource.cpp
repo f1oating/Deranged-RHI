@@ -34,6 +34,9 @@ VulkanTexture::~VulkanTexture() {
     if (m_SRV) {
         delete m_SRV;
     }
+    if (m_UAV) {
+        delete m_UAV;
+    }
     if (m_Memory) {
         m_Device->ReleaseResource(new ImageReleaseResource(m_Device->GetVkDevice(), m_Image, m_Memory));
     }
@@ -73,6 +76,18 @@ TextureView* VulkanTexture::GetSRV() {
         m_SRV = new VulkanTextureView(desc, m_Device);
     }
     return m_SRV;
+}
+
+TextureView* VulkanTexture::GetUAV() {
+    if (!m_UAV) {
+        TextureViewDesc desc = {
+            .Tex = this,
+            .Type = TextureViewType::UAV,
+            .Plane = 0
+        };
+        m_UAV = new VulkanTextureView(desc, m_Device);
+    }
+    return m_UAV;
 }
 
 TextureDesc VulkanTexture::GetDesc() {

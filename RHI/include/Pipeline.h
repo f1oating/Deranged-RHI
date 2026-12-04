@@ -173,4 +173,16 @@ public:
 
 };
 
+struct ComputePipelineDesc {
+    Shader ComputeShader;
+};
+
+class ComputePipelineState {
+public:
+    virtual ~ComputePipelineState() = default;
+
+    virtual ComputePipelineDesc GetDesc() = 0;
+
+};
+
 #endif //DERANGED_RHI_PIPELINE_H

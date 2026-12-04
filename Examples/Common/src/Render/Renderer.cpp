@@ -676,37 +676,27 @@ PostEffectRenderer::PostEffectRenderer(Device* device) {
     m_Queue = m_Device->GetCommandQueue();
 
     CreateCBuffers();
-    CreateSampler();
     CreatePipelines();
-
-    CreateFullScreenQuad();
 }
 
 PostEffectRenderer::~PostEffectRenderer() {
     if (m_ExposureCBuffer) delete m_ExposureCBuffer;
-    if (m_Sampler) delete m_Sampler;
 
     if (m_PostEffectPS) delete m_PostEffectPS;
-
-    if (m_FullScreenQuad.Vertex) delete m_FullScreenQuad.Vertex;
-    if (m_FullScreenQuad.Index) delete m_FullScreenQuad.Index;
 }
 
-void PostEffectRenderer::RenderToBackBuffer(Texture* colorbuffer) {
-    m_Queue->SetGraphicsPipelineState(m_PostEffectPS);
-
-    m_Queue->SetVertexBuffer(m_FullScreenQuad.Vertex);
-    m_Queue->SetIndexBuffer(m_FullScreenQuad.Index);
+void PostEffectRenderer::RenderToBackBuffer(Texture* colorbuffer, Texture* backbuffer) {
+    m_Queue->SetComputePipelineState(m_PostEffectPS);
 
     float exposure = 1.0f;
     void* exposureCBufferPtr = m_ExposureCBuffer->Map();
     memcpy(exposureCBufferPtr, &exposure, sizeof(float));
 
-    m_Queue->SetConstantBuffer("ExposureBuffer", m_ExposureCBuffer);
-    m_Queue->SetTexture("Color", colorbuffer->GetSRV());
-    m_Queue->SetSampler("Sampler", m_Sampler);
+    m_Queue->SetConstantBuffer("ExposureBuffer", m_ExposureCBuffer, false);
+    m_Queue->SetTexture("Color", colorbuffer->GetSRV(), false);
+    m_Queue->SetTexture("Swapchain", backbuffer->GetUAV(), false);
 
-    m_Queue->DrawIndexedInstanced(m_FullScreenQuad.NumIndices);
+    m_Queue->Dispatch(colorbuffer->GetDesc().Width, colorbuffer->GetDesc().Height, 1);
 }
 
 void PostEffectRenderer::CreateCBuffers() {
@@ -718,95 +708,21 @@ void PostEffectRenderer::CreateCBuffers() {
     m_ExposureCBuffer = m_Device->CreateBuffer(exposureCBufferDesc);
 }
 
-void PostEffectRenderer::CreateSampler() {
-    SamplerDesc samplerDesc = {};
-    m_Sampler = m_Device->CreateSampler(samplerDesc);
-}
-
 void PostEffectRenderer::CreatePipelines() {
     {
-        auto vertexSource = ShaderCompiler::CompileShader("PostEffect/PostEffectV.slang");
-        Shader vertexShader{
-            .Data = vertexSource.data(),
-            .Size = vertexSource.size()
-        };
-        auto fragmentSource = ShaderCompiler::CompileShader("PostEffect/PostEffectF.slang");
-        Shader fragmentShader{
-            .Data = fragmentSource.data(),
-            .Size = fragmentSource.size()
-        };
-
-        VertexInputDesc inputDesc = {
-            {
-                { "POSITION", ValueType::Float3 },
-                { "TEXCOORD", ValueType::Float2 }
-            }
+        auto computeSource = ShaderCompiler::CompileShader("PostEffect/PostEffectC.slang");
+        Shader computeShader{
+            .Data = computeSource.data(),
+            .Size = computeSource.size()
         };
 
         BlendDesc blendDesc = {
             .ColorAttachments = { {} }
         };
 
-        GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .FragmentShader = fragmentShader,
-            .VertexInput = inputDesc,
-            .Blend = blendDesc,
-            .ColorFormats = { TextureFormat::B8G8R8A8_UNORM },
-            .PrimitiveTopology = Topology::TriangleList
+        ComputePipelineDesc pipelineDesc = {
+            .ComputeShader = computeShader
         };
-        m_PostEffectPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_PostEffectPS = m_Device->CreateComputePipelineState(pipelineDesc);
     }
-}
-
-void PostEffectRenderer::CreateFullScreenQuad() {
-    glm::vec3 positions[] = {
-        glm::vec3(-1.0f, 1.0f, 0.0f) * glm::mat3(SYSTEM_FIX_MATRIX),
-        glm::vec3(1.0f, 1.0f, 0.0f) * glm::mat3(SYSTEM_FIX_MATRIX),
-        glm::vec3(-1.0f, -1.0f, 0.0f) * glm::mat3(SYSTEM_FIX_MATRIX),
-        glm::vec3(1.0f, -1.0f, 0.0f) * glm::mat3(SYSTEM_FIX_MATRIX),
-    };
-
-    glm::vec2 texCoords[] = {
-        glm::vec2(0.0f, 0.0f),
-        glm::vec2(1.0f, 0.0f),
-        glm::vec2(0.0f, 1.0f),
-        glm::vec2(1.0f, 1.0f),
-    };
-
-    float vertices[20];
-    for (int i = 0; i < 4; i++) {
-        int offset = i * 5;
-        memcpy(vertices + offset, positions + i, sizeof(glm::vec3));
-        memcpy(vertices + offset + 3, texCoords + i, sizeof(glm::vec2));
-    }
-
-    BufferDesc vertexDesc = {
-        .Size = sizeof(vertices),
-        .BindFlags = BUFFER_BIND_VERTEX | BUFFER_BIND_TRANSFER_DST,
-        .Stride = sizeof(VertexPositionTexture),
-        .Usage = BufferUsage::Default
-    };
-
-    uint32_t indices[] = {
-        0, 1, 2, 2, 1, 3
-    };
-
-    BufferDesc indexDesc = {
-        .Size = sizeof(indices),
-        .BindFlags = BUFFER_BIND_INDEX | BUFFER_BIND_TRANSFER_DST,
-        .Usage = BufferUsage::Default
-    };
-
-    m_FullScreenQuad.Vertex = m_Device->CreateBuffer(vertexDesc);
-    m_FullScreenQuad.Index = m_Device->CreateBuffer(indexDesc);
-    m_FullScreenQuad.NumIndices = sizeof(indices) / sizeof(uint32_t);
-
-    m_Queue->CopyToBuffer(m_FullScreenQuad.Vertex, sizeof(vertices), vertices);
-    m_Queue->CopyToBuffer(m_FullScreenQuad.Index, sizeof(indices), indices);
-
-    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_VERTEX_INPUT,
-    { { m_FullScreenQuad.Vertex, ACCESS_TRANSFER_WRITE, ACCESS_VERTEX_READ } }, {});
-    m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_INDEX_INPUT,
-    { { m_FullScreenQuad.Index, ACCESS_TRANSFER_WRITE, ACCESS_INDEX_READ } }, {});
 }

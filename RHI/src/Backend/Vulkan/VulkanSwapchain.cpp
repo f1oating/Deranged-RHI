@@ -9,10 +9,10 @@
 
 namespace vk {
 
-VulkanSwapchain::VulkanSwapchain(WindowInfo window, VulkanCommandQueue* queue, VulkanDevice* device) {
-    m_Window = window;
+VulkanSwapchain::VulkanSwapchain(SwapchainDesc desc, VulkanCommandQueue* queue, VulkanDevice* device) {
     m_Queue = queue;
     m_Device = device;
+    m_Desc = desc;
 
     CreateSurface();
     CheckQueueSupport();
@@ -51,6 +51,10 @@ void VulkanSwapchain::Resize() {
 
 Texture* VulkanSwapchain::GetCurrentBackBuffer() {
     return m_Textures[m_ImageIndex];
+}
+
+SwapchainDesc VulkanSwapchain::GetDesc() {
+    return m_Desc;
 }
 
 void VulkanSwapchain::Present() {
@@ -112,15 +116,15 @@ void VulkanSwapchain::CreateSurface() {
     if (m_Device->GetDesc().WindowProtocol == DeviceDesc::DISPLAY_SERVER_PROTOCOL_WAYLAND) {
         VkWaylandSurfaceCreateInfoKHR waylandCreateInfo = {
             .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
-            .display = static_cast<wl_display*>(m_Window.Wayland.Display),
-            .surface = static_cast<wl_surface*>(m_Window.Wayland.Surface)
+            .display = static_cast<wl_display*>(m_Desc.Window.Wayland.Display),
+            .surface = static_cast<wl_surface*>(m_Desc.Window.Wayland.Surface)
         };
         vkCreateWaylandSurfaceKHR(m_Device->GetVkInstance(), &waylandCreateInfo, nullptr, &m_Surface);
     } else {
         VkXcbSurfaceCreateInfoKHR xcbCreateInfo = {
             .sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR,
-            .connection = static_cast<xcb_connection_t*>(m_Window.Xcb.Connection),
-            .window = m_Window.Xcb.Window
+            .connection = static_cast<xcb_connection_t*>(m_Desc.Window.Xcb.Connection),
+            .window = m_Desc.Window.Xcb.Window
         };
         vkCreateXcbSurfaceKHR(m_Device->GetVkInstance(), &xcbCreateInfo, nullptr, &m_Surface);
     }
@@ -159,7 +163,7 @@ void VulkanSwapchain::CreateSwapchain() {
         .imageColorSpace = surfaceFormats[surfaceFormatIndex].colorSpace,
         .imageExtent = surfaceCapabilities.currentExtent,
         .imageArrayLayers = 1,
-        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .imageUsage = ToVkImageUsageFlags(m_Desc.BindFlags),
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = surfaceCapabilities.currentTransform,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,

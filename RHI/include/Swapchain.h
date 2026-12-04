@@ -25,6 +25,11 @@ struct WindowInfo {
 #endif
 };
 
+struct SwapchainDesc {
+    WindowInfo Window;
+    uint8_t BindFlags = TEXTURE_BIND_RENDER_TARGET;
+};
+
 class Swapchain {
 public:
     virtual ~Swapchain() = default;
@@ -32,6 +37,7 @@ public:
     virtual void Resize() = 0;
 
     virtual Texture* GetCurrentBackBuffer() = 0;
+    virtual SwapchainDesc GetDesc() = 0;
 
     virtual void Present() = 0;
 

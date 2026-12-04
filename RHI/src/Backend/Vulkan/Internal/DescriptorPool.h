@@ -66,7 +66,7 @@ public:
     void WriteBufferInfo(uint32_t set, uint32_t binding, VkDescriptorBufferInfo bufferInfo);
     void WriteImageInfo(uint32_t set, uint32_t binding, VkDescriptorImageInfo imageInfo);
 
-    void WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineLayout layout, uint64_t frame);
+    void WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineBindPoint bind, VkPipelineLayout layout, uint64_t frame);
 
     void Free(uint64_t frame);
 

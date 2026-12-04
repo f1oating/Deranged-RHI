@@ -17,12 +17,13 @@ class VulkanDevice;
 
 class VulkanSwapchain : public Swapchain {
 public:
-    VulkanSwapchain(WindowInfo window, VulkanCommandQueue* queue, VulkanDevice* device);
+    VulkanSwapchain(SwapchainDesc desc, VulkanCommandQueue* queue, VulkanDevice* device);
     ~VulkanSwapchain() override;
 
     void Resize() override;
 
     Texture* GetCurrentBackBuffer() override;
+    SwapchainDesc GetDesc() override;
 
     void Present() override;
 
@@ -39,10 +40,9 @@ private:
     void DestroySurface();
 
 private:
-    WindowInfo m_Window;
-
     VulkanDevice* m_Device = nullptr;
     VulkanCommandQueue* m_Queue = nullptr;
+    SwapchainDesc m_Desc;
 
     VkSurfaceKHR m_Surface = nullptr;
     VkSwapchainKHR m_SwapChain = nullptr;

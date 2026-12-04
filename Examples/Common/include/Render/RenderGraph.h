@@ -21,6 +21,8 @@ enum class RGTextureState {
     None,
     VertexShaderRead,
     FragmentShaderRead,
+    ComputeRead,
+    ComputeReadWrite,
     DepthStencil,
     RenderTarget
 };

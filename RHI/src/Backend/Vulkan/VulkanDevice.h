@@ -21,8 +21,9 @@ public:
     void EndFrame() override;
 
     CommandQueue* GetCommandQueue() override;
-    Swapchain* CreateSwapchain(WindowInfo window) override;
+    Swapchain* CreateSwapchain(SwapchainDesc desc) override;
     GraphicsPipelineState* CreateGraphicsPipelineState(GraphicsPipelineDesc desc) override;
+    ComputePipelineState* CreateComputePipelineState(ComputePipelineDesc desc) override;
     Texture* CreateTexture(TextureDesc desc) override;
     TextureView* CreateTextureView(TextureViewDesc desc) override;
     Buffer* CreateBuffer(BufferDesc desc) override;

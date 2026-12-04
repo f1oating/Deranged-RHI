@@ -49,6 +49,36 @@ private:
 
 };
 
+class VulkanComputePipelineState : public ComputePipelineState {
+public:
+    VulkanComputePipelineState(ComputePipelineDesc desc, VulkanDevice* device);
+    ~VulkanComputePipelineState() override;
+
+    ComputePipelineDesc GetDesc() override;
+
+    VkPipeline GetVkPipeline() const { return m_Pipeline; }
+    VkPipelineLayout GetVkLayout() const { return m_Layout; }
+    DescriptorState GetDescriptorState() const { return m_DescriptorState; }
+    std::pair<uint32_t, uint32_t> GetBindingPlace(std::string name) const { return m_BindingsPlaceMap.at(name); }
+
+private:
+    void ReflectShader(Shader shader);
+    void CreatePipelineLayout();
+    void CreatePipeline();
+
+private:
+    VulkanDevice* m_Device = nullptr;
+    ComputePipelineDesc m_Desc;
+
+    VkPipelineLayout m_Layout = nullptr;
+    VkPipeline m_Pipeline = nullptr;
+
+    std::vector<VkDescriptorSetLayout> m_DescriptorSetLayouts;
+    DescriptorState m_DescriptorState{};
+    std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> m_BindingsPlaceMap;
+
+};
+
 struct PipelineStateReleaseResource : ReleaseResourceBase {
     VkDevice Device;
     VkPipelineLayout Layout;
@@ -84,6 +114,8 @@ inline VkDescriptorType ToVkDescriptorType(SpvReflectDescriptorType type) {
             return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         case SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
             return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+            return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         case SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER:
             return VK_DESCRIPTOR_TYPE_SAMPLER;
         default:

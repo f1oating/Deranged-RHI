@@ -28,6 +28,7 @@ public:
     void Signal(Fence* fence, uint64_t value) override;
 
     void SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) override;
+    void SetComputePipelineState(ComputePipelineState* computePipelineState) override;
 
     void SetViewport(Viewport viewport) override;
     void SetScissor(Scissor scissor) override;
@@ -41,14 +42,16 @@ public:
     void SetVertexBuffer(Buffer* buffer) override;
     void SetIndexBuffer(Buffer* buffer) override;
 
-    void SetConstantBuffer(std::string name, Buffer* buffer) override;
-    void SetTexture(std::string name, TextureView* textureView) override;
-    void SetSampler(std::string name, Sampler* sampler) override;
+    void SetConstantBuffer(std::string name, Buffer* buffer, bool graphics = true) override;
+    void SetTexture(std::string name, TextureView* textureView, bool graphics = true) override;
+    void SetSampler(std::string name, Sampler* sampler, bool graphics = true) override;
 
     void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount,
         uint32_t startVertex, uint32_t startInstance) override;
     void DrawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount,
         uint32_t startIndex, uint32_t vertexOffset, uint32_t startInstance) override;
+
+    void Dispatch(uint32_t x, uint32_t y, uint32_t z) override;
 
     void Barrier(uint32_t srcStage, uint32_t dstStage,
         std::vector<BufferBarrier> bufBarriers, std::vector<TextureBarrier> texBarriers) override;
@@ -96,7 +99,8 @@ private:
     std::vector<VkSemaphore> m_SignalSemaphores;
     std::vector<uint64_t> m_SignalSemaphoresValues;
 
-    std::unique_ptr<DescriptorManager> m_DescriptorManager = nullptr;
+    std::unique_ptr<DescriptorManager> m_GraphicsDescriptorManager = nullptr;
+    std::unique_ptr<DescriptorManager> m_ComputeDescriptorManager = nullptr;
 
     VulkanGraphicsPipelineState* m_GraphicsPipeline = nullptr;
     bool m_GraphicsPipelineBound = false;
@@ -116,6 +120,9 @@ private:
     VkClearDepthStencilValue m_DSVClearValue;
     bool m_ShouldClearDSV = false;
     bool m_InsideRendering = false;
+
+    VulkanComputePipelineState* m_ComputePipeline = nullptr;
+    bool m_ComputePipelineBound = false;
 
 };
 

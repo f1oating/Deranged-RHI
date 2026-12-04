@@ -41,12 +41,16 @@ CommandQueue* VulkanDevice::GetCommandQueue() {
     return m_Queue;
 }
 
-Swapchain* VulkanDevice::CreateSwapchain(WindowInfo window) {
-    return new VulkanSwapchain(window, m_Queue, this);
+Swapchain* VulkanDevice::CreateSwapchain(SwapchainDesc desc) {
+    return new VulkanSwapchain(desc, m_Queue, this);
 }
 
 GraphicsPipelineState* VulkanDevice::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
     return new VulkanGraphicsPipelineState(desc, this);
+}
+
+ComputePipelineState* VulkanDevice::CreateComputePipelineState(ComputePipelineDesc desc) {
+    return new VulkanComputePipelineState(desc, this);
 }
 
 Texture* VulkanDevice::CreateTexture(TextureDesc desc) {

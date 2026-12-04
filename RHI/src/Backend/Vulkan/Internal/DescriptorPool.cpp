@@ -71,7 +71,7 @@ void DescriptorManager::WriteImageInfo(uint32_t set, uint32_t binding, VkDescrip
     m_DescriptorState.Sets[set].Descriptors[binding].ImageInfo = imageInfo;
 }
 
-void DescriptorManager::WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineLayout layout, uint64_t frame) {
+void DescriptorManager::WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineBindPoint bind, VkPipelineLayout layout, uint64_t frame) {
     std::vector<VkDescriptorSet> descriptorSets;
     for (int i = 0; i < 8; i++) {
         if (m_DescriptorState.SetIndices & (1 << i)) {
@@ -104,6 +104,10 @@ void DescriptorManager::WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineLa
                 writeDescriptorSet.pImageInfo = &m_DescriptorState.Sets[i].Descriptors[j].ImageInfo;
             }
 
+            if (m_DescriptorState.Sets[i].Descriptors[j].Type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) {
+                writeDescriptorSet.pImageInfo = &m_DescriptorState.Sets[i].Descriptors[j].ImageInfo;
+            }
+
             if (m_DescriptorState.Sets[i].Descriptors[j].Type == VK_DESCRIPTOR_TYPE_SAMPLER) {
                 writeDescriptorSet.pImageInfo = &m_DescriptorState.Sets[i].Descriptors[j].ImageInfo;
             }
@@ -114,7 +118,7 @@ void DescriptorManager::WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineLa
 
     vkUpdateDescriptorSets(m_Device, writes.size(), writes.data(), 0, nullptr);
 
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0,
+    vkCmdBindDescriptorSets(commandBuffer, bind, layout, 0,
         descriptorSets.size(), descriptorSets.data(), 0, nullptr);
 
     for (auto descriptorSet : descriptorSets) {

@@ -159,7 +159,10 @@ uint32_t RenderGraph::CalculateAccessFlags(RGTextureState state) {
             return ACCESS_NONE;
         case RGTextureState::VertexShaderRead:
         case RGTextureState::FragmentShaderRead:
+        case RGTextureState::ComputeRead:
             return ACCESS_SHADER_READ;
+        case RGTextureState::ComputeReadWrite:
+            return ACCESS_SHADER_WRITE | ACCESS_SHADER_READ;
         case RGTextureState::DepthStencil:
             return ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE;
         case RGTextureState::RenderTarget:
@@ -175,6 +178,9 @@ uint32_t RenderGraph::CalculatePipelineStage(RGTextureState state) {
             return PIPELINE_STAGE_VERTEX_SHADER;
         case RGTextureState::FragmentShaderRead:
             return PIPELINE_STAGE_FRAGMENT_SHADER;
+        case RGTextureState::ComputeRead:
+        case RGTextureState::ComputeReadWrite:
+            return PIPELINE_STAGE_COMPUTE_SHADER;
         case RGTextureState::DepthStencil:
             return PIPELINE_STAGE_EARLY_FRAGMENT_TESTS;
         case RGTextureState::RenderTarget:
@@ -189,7 +195,10 @@ TextureLayout RenderGraph::CalculateTextureLayout(RGTextureState state) {
         case RGTextureState::VertexShaderRead:
             return TextureLayout::ShaderResource;
         case RGTextureState::FragmentShaderRead:
+        case RGTextureState::ComputeRead:
             return TextureLayout::ShaderResource;
+        case RGTextureState::ComputeReadWrite:
+            return TextureLayout::General;
         case RGTextureState::DepthStencil:
             return TextureLayout::DepthStencil;
         case RGTextureState::RenderTarget:

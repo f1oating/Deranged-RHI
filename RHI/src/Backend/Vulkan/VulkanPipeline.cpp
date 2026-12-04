@@ -340,4 +340,126 @@ void VulkanGraphicsPipelineState::CreatePipeline() {
     }
 }
 
+VulkanComputePipelineState::VulkanComputePipelineState(ComputePipelineDesc desc, VulkanDevice* device) {
+    m_Device = device;
+    m_Desc = desc;
+
+    CreatePipelineLayout();
+    CreatePipeline();
+}
+VulkanComputePipelineState::~VulkanComputePipelineState() {
+    if (m_Pipeline && m_Layout) {
+        m_Device->ReleaseResource(
+            new PipelineStateReleaseResource(m_Device->GetVkDevice(), m_Layout, m_Pipeline));
+        m_Device->ReleaseResource(
+            new DescriptorSetLayoutReleaseResource(m_Device->GetVkDevice(), m_DescriptorSetLayouts));
+    }
+}
+
+ComputePipelineDesc VulkanComputePipelineState::GetDesc() {
+    return m_Desc;
+}
+
+void VulkanComputePipelineState::ReflectShader(Shader shader) {
+    SpvReflectShaderModule module;
+    SpvReflectResult res = spvReflectCreateShaderModule(shader.Size, shader.Data, &module);
+
+    uint32_t setsCount = 0;
+    std::vector<SpvReflectDescriptorSet*> sets;
+    res = spvReflectEnumerateDescriptorSets(&module, &setsCount, nullptr);
+    sets.resize(setsCount);
+    spvReflectEnumerateDescriptorSets(&module, &setsCount, sets.data());
+
+    for (int i = 0; i < setsCount; i++) {
+        for (int j = 0; j < sets[i]->binding_count; j++) {
+            SpvReflectDescriptorBinding* binding = sets[i]->bindings[j];
+            m_DescriptorState.Sets[binding->set].Descriptors[binding->binding] = {
+                .Type = ToVkDescriptorType(binding->descriptor_type)
+            };
+
+            m_DescriptorState.SetIndices |= 1 << binding->set;
+            m_DescriptorState.Sets[binding->set].DescriptorIndices |= 1 << binding->binding;
+            m_BindingsPlaceMap.insert({ binding->name, { binding->set, binding->binding } });
+        }
+    }
+
+    spvReflectDestroyShaderModule(&module);
+}
+
+void VulkanComputePipelineState::CreatePipelineLayout() {
+    if (m_Desc.ComputeShader.Data) {
+        ReflectShader(m_Desc.ComputeShader);
+    }
+
+    for (int i = 0; i < 8; i ++) {
+        if (!(m_DescriptorState.SetIndices & (1 << i))) continue;
+
+        std::vector<VkDescriptorSetLayoutBinding> bindings;
+        for (int j = 0; j < 32; j++) {
+            if (!(m_DescriptorState.Sets[i].DescriptorIndices & (1 << j))) continue;
+
+            VkDescriptorSetLayoutBinding binding = {
+                .binding = (uint32_t)j,
+                .descriptorType = m_DescriptorState.Sets[i].Descriptors[j].Type,
+                .descriptorCount = 1,
+                .stageFlags = VK_SHADER_STAGE_ALL,
+                .pImmutableSamplers = nullptr
+            };
+            bindings.push_back(binding);
+        }
+
+        VkDescriptorSetLayoutCreateInfo descriptorSetLayoutCreateInfo = {
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .bindingCount = (uint32_t)bindings.size(),
+            .pBindings = bindings.data()
+        };
+        VkDescriptorSetLayout layout = nullptr;
+        vkCreateDescriptorSetLayout(m_Device->GetVkDevice(), &descriptorSetLayoutCreateInfo,
+            nullptr, &layout);
+
+        m_DescriptorSetLayouts.push_back(layout);
+        m_DescriptorState.Sets[i].Layout = layout;
+    }
+
+    VkPipelineLayoutCreateInfo pipelineLayoutCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = (uint32_t)m_DescriptorSetLayouts.size(),
+        .pSetLayouts = m_DescriptorSetLayouts.data()
+    };
+    vkCreatePipelineLayout(m_Device->GetVkDevice(), &pipelineLayoutCreateInfo, nullptr, &m_Layout);
+}
+
+void VulkanComputePipelineState::CreatePipeline() {
+    VkShaderModule computeShader = nullptr;
+    VkPipelineShaderStageCreateInfo shaderStage{};
+
+    if (m_Desc.ComputeShader.Data) {
+        VkShaderModuleCreateInfo shaderModuleCreateInfo = {
+            .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+            .codeSize = m_Desc.ComputeShader.Size,
+            .pCode = (uint32_t*)m_Desc.ComputeShader.Data,
+        };
+        vkCreateShaderModule(m_Device->GetVkDevice(), &shaderModuleCreateInfo, nullptr, &computeShader);
+
+        shaderStage = {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+            .module = computeShader,
+            .pName = "main"
+        };
+    }
+
+    VkComputePipelineCreateInfo computePipelineCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .stage = shaderStage,
+        .layout = m_Layout
+    };
+
+    vkCreateComputePipelines(m_Device->GetVkDevice(), nullptr, 1, &computePipelineCreateInfo, nullptr, &m_Pipeline);
+
+    if (computeShader) {
+        vkDestroyShaderModule(m_Device->GetVkDevice(), computeShader, nullptr);
+    }
+}
+
 } // vk

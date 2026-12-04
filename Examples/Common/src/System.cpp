@@ -8,7 +8,7 @@
 RenderSystem::RenderSystem(Device* device, WindowInfo windowInfo) {
     m_Device = device;
     m_Queue = m_Device->GetCommandQueue();
-    m_Swapchain = m_Device->CreateSwapchain(windowInfo);
+    m_Swapchain = m_Device->CreateSwapchain({ windowInfo, TEXTURE_BIND_STORAGE });
 
     m_MeshRenderer = new MeshRenderer(m_Device);
     m_TerrainRenderer = new TerrainRenderer(m_Device);
@@ -71,8 +71,8 @@ void RenderSystem::Update(double elapsed, double delta) {
     RGPassBuilder postEffectPassBuilder;
 
     postEffectPassBuilder.SetName("PostEffect");
-    postEffectPassBuilder.ReadTexture(colorbufferHandle, RGTextureState::FragmentShaderRead);
-    postEffectPassBuilder.WriteTexture(backbufferHandle, RGTextureState::RenderTarget);
+    postEffectPassBuilder.ReadTexture(colorbufferHandle, RGTextureState::ComputeRead);
+    postEffectPassBuilder.WriteTexture(backbufferHandle, RGTextureState::ComputeReadWrite);
     postEffectPassBuilder.SetCallback([&](RenderGraph* rg) {
         Texture* colorbuffer = rg->GetTexture(colorbufferHandle).NativePointer;
         Texture* backbuffer = rg->GetTexture(backbufferHandle).NativePointer;
@@ -84,7 +84,7 @@ void RenderSystem::Update(double elapsed, double delta) {
         m_Queue->SetViewport({ 0, 0, (float)backBufferDesc.Width, (float)backBufferDesc.Height, 0.0f, 1.0f });
         m_Queue->SetScissor({ 0, 0, (int)backBufferDesc.Width, (int)backBufferDesc.Height });
 
-        m_PostEffectRenderer->RenderToBackBuffer(colorbuffer);
+        m_PostEffectRenderer->RenderToBackBuffer(colorbuffer, backbuffer);
     });
 
     rg.AddPass(postEffectPassBuilder.Bake());
