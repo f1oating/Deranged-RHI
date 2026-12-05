@@ -27,6 +27,7 @@ public:
     void Signal(Fence* fence, uint64_t value) override;
 
     void SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) override;
+    void SetComputePipelineState(ComputePipelineState* computePipelineState) override;
 
     void SetViewport(Viewport viewport) override;
     void SetScissor(Scissor scissor) override;
@@ -40,20 +41,23 @@ public:
     void SetVertexBuffer(Buffer* buffer) override;
     void SetIndexBuffer(Buffer* buffer) override;
 
-    void SetConstantBuffer(std::string name, Buffer* buffer) override;
-    void SetTexture(std::string name, TextureView* textureView) override;
-    void SetSampler(std::string name, Sampler* sampler) override;
+    void SetConstantBuffer(std::string name, Buffer* buffer, bool graphics = true) override;
+    void SetTexture(std::string name, TextureView* textureView, bool graphics = true) override;
+    void SetSampler(std::string name, Sampler* sampler, bool graphics = true) override;
 
     void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount = 1,
         uint32_t startVertex = 0, uint32_t startInstance = 0) override;
     void DrawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount = 1,
         uint32_t startIndex = 0, uint32_t vertexOffset = 0, uint32_t startInstance = 0) override;
 
+    void Dispatch(uint32_t x, uint32_t y, uint32_t z) override;
+
     void Barrier(uint32_t srcStage, uint32_t dstStage,
         std::vector<BufferBarrier> bufBarriers, std::vector<TextureBarrier> texBarriers) override;
 
     void CopyToBuffer(Buffer* dst, uint64_t size, void* data) override;
     void CopyToTexture(Texture* dst, uint64_t size, void* data, TextureSubresourceLayers subresource) override;
+    void CopyToTexture(Texture* dst, Texture* src, TextureSubresourceLayers subresource) override;
 
     void Flush() override;
 
@@ -86,7 +90,10 @@ private:
     std::vector<std::pair<ID3D12Fence*, uint64_t>> m_WaitFences;
     std::vector<std::pair<ID3D12Fence*, uint64_t>> m_SignalFences;
 
-    std::unique_ptr<DescriptorsStateManager> m_DescriptorsStateManager = nullptr;
+    std::unique_ptr<DescriptorsStateManager> m_GraphicsDescriptorsStateManager = nullptr;
+    bool m_GraphicsDescriptorHeapsBound = false;
+    std::unique_ptr<DescriptorsStateManager> m_ComputeDescriptorsStateManager = nullptr;
+    bool m_ComputeDescriptorHeapsBound = false;
 
     DX12GraphicsPipelineState* m_GraphicsPipeline = nullptr;
     bool m_GraphicsPipelineBound = false;
@@ -98,6 +105,9 @@ private:
     bool m_VertexBufferBound = false;
     DX12Buffer* m_IndexBuffer = nullptr;
     bool m_IndexBufferBound = false;
+
+    DX12ComputePipelineState* m_ComputePipeline = nullptr;
+    bool m_ComputePipelineBound = false;
 
     std::vector<DX12TextureView*> m_RTVs;
     float m_RTVsClearValue[4];

@@ -294,14 +294,14 @@ inline VkImageLayout ToVkImageLayout(TextureLayout layout) {
     switch (layout) {
         case TextureLayout::Undefined:
             return VK_IMAGE_LAYOUT_UNDEFINED;
-        case TextureLayout::General:
-            return VK_IMAGE_LAYOUT_GENERAL;
         case TextureLayout::TransferSRC:
             return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         case TextureLayout::TransferDST:
             return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         case TextureLayout::ShaderResource:
             return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        case TextureLayout::Storage:
+            return VK_IMAGE_LAYOUT_GENERAL;
         case TextureLayout::DepthStencil:
             return VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         case TextureLayout::RenderTarget:
@@ -321,6 +321,9 @@ inline VkAccessFlags ToVkAccess(uint32_t flags) {
     }
     if (flags & ACCESS_SHADER_WRITE) {
         vkFlags |= VK_ACCESS_SHADER_WRITE_BIT;
+    }
+    if (flags & ACCESS_STORAGE) {
+        vkFlags |= VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
     }
     if (flags & ACCESS_COLOR_ATTACHMENT_READ) {
         vkFlags |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;

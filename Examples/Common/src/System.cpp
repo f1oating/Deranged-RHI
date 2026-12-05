@@ -8,7 +8,7 @@
 RenderSystem::RenderSystem(Device* device, WindowInfo windowInfo) {
     m_Device = device;
     m_Queue = m_Device->GetCommandQueue();
-    m_Swapchain = m_Device->CreateSwapchain({ windowInfo, TEXTURE_BIND_STORAGE });
+    m_Swapchain = m_Device->CreateSwapchain({ windowInfo });
 
     m_MeshRenderer = new MeshRenderer(m_Device);
     m_TerrainRenderer = new TerrainRenderer(m_Device);
@@ -32,6 +32,10 @@ void RenderSystem::Update(double elapsed, double delta) {
     RenderGraph rg(m_Device);
 
     RGTextureHandle backbufferHandle = rg.ImportSwapChainTexture(backBuffer, RGTextureState::None);
+    RGTextureHandle compositeHandle = rg.CreateTexture(
+        { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
+        TextureDimension::Texture2D, TextureFormat::B8G8R8A8_UNORM, TEXTURE_BIND_STORAGE | TEXTURE_BIND_TRANSFER_SRC },
+        RGTextureState::None);
     RGTextureHandle colorbufferHandle = rg.CreateTexture(
     { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
         TextureDimension::Texture2D, TextureFormat::R16G16B16A16_FLOAT, TEXTURE_BIND_RENDER_TARGET | TEXTURE_BIND_SHADER_RESOURCE },
@@ -72,22 +76,29 @@ void RenderSystem::Update(double elapsed, double delta) {
 
     postEffectPassBuilder.SetName("PostEffect");
     postEffectPassBuilder.ReadTexture(colorbufferHandle, RGTextureState::ComputeRead);
-    postEffectPassBuilder.WriteTexture(backbufferHandle, RGTextureState::ComputeReadWrite);
+    postEffectPassBuilder.WriteTexture(compositeHandle, RGTextureState::ComputeReadWrite);
     postEffectPassBuilder.SetCallback([&](RenderGraph* rg) {
         Texture* colorbuffer = rg->GetTexture(colorbufferHandle).NativePointer;
-        Texture* backbuffer = rg->GetTexture(backbufferHandle).NativePointer;
+        Texture* compositebuffer = rg->GetTexture(compositeHandle).NativePointer;
 
-        m_Queue->SetRenderTargets({ backbuffer->GetRTV() });
-        m_Queue->SetDepthStencil(nullptr);
-        m_Queue->ClearRenderTargets(0.0f, 0.0f, 0.0f, 1.0f);
-
-        m_Queue->SetViewport({ 0, 0, (float)backBufferDesc.Width, (float)backBufferDesc.Height, 0.0f, 1.0f });
-        m_Queue->SetScissor({ 0, 0, (int)backBufferDesc.Width, (int)backBufferDesc.Height });
-
-        m_PostEffectRenderer->RenderToBackBuffer(colorbuffer, backbuffer);
+        m_PostEffectRenderer->RenderToCompositeBuffer(colorbuffer, compositebuffer);
     });
 
     rg.AddPass(postEffectPassBuilder.Bake());
+
+    RGPassBuilder copyPassBuilder;
+
+    copyPassBuilder.SetName("Copy");
+    copyPassBuilder.ReadTexture(compositeHandle, RGTextureState::TransferRead);
+    copyPassBuilder.WriteTexture(backbufferHandle, RGTextureState::TransferWrite);
+    copyPassBuilder.SetCallback([&](RenderGraph* rg) {
+        Texture* compositebuffer = rg->GetTexture(compositeHandle).NativePointer;
+        Texture* backbuffer = rg->GetTexture(backbufferHandle).NativePointer;
+
+        m_Queue->CopyToTexture(backbuffer, compositebuffer, { 0, 1 });
+    });
+
+    rg.AddPass(copyPassBuilder.Bake());
 
     rg.Compile();
     rg.Execute();

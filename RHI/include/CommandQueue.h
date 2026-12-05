@@ -65,6 +65,7 @@ public:
 
     virtual void CopyToBuffer(Buffer* dst, uint64_t size, void* data) = 0;
     virtual void CopyToTexture(Texture* dst, uint64_t size, void* data, TextureSubresourceLayers subresource) = 0;
+    virtual void CopyToTexture(Texture* dst, Texture* src, TextureSubresourceLayers subresource) = 0;
 
     virtual void Flush() = 0;
 

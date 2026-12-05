@@ -7,14 +7,13 @@
 
 namespace dx {
 
-DX12Swapchain::DX12Swapchain(WindowInfo window, DX12Device* device, DX12CommandQueue* queue) {
+DX12Swapchain::DX12Swapchain(SwapchainDesc desc, DX12Device* device, DX12CommandQueue* queue) {
     m_Device = device;
     m_Queue = queue;
-
-    m_Window = window;
+    m_Desc = desc;
 
     RECT rect;
-    GetClientRect(static_cast<HWND>(m_Window.Window), &rect);
+    GetClientRect(static_cast<HWND>(m_Desc.Window.Window), &rect);
 
     m_CurrentWidth = rect.right - rect.left;
     m_CurrentHeight = rect.bottom - rect.top;
@@ -33,7 +32,7 @@ DX12Swapchain::DX12Swapchain(WindowInfo window, DX12Device* device, DX12CommandQ
         .SampleDesc = sampleDesc,
         .BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT,
         .BufferCount = 3,
-        .OutputWindow = static_cast<HWND>(m_Window.Window),
+        .OutputWindow = static_cast<HWND>(m_Desc.Window.Window),
         .Windowed = true,
         .SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD
     };
@@ -83,7 +82,7 @@ DX12Swapchain::~DX12Swapchain() {
 
 void DX12Swapchain::Resize() {
     RECT rect;
-    GetClientRect(static_cast<HWND>(m_Window.Window), &rect);
+    GetClientRect(static_cast<HWND>(m_Desc.Window.Window), &rect);
     m_CurrentWidth = rect.right - rect.left;
     m_CurrentHeight = rect.bottom - rect.top;
 
@@ -120,6 +119,10 @@ Texture* DX12Swapchain::GetCurrentBackBuffer() {
     return m_Textures[m_CurrentImage];
 }
 
+SwapchainDesc DX12Swapchain::GetDesc() {
+    return m_Desc;
+}
+
 void DX12Swapchain::Present() {
     m_FrameFenceValues[m_CurrentFrame] = ++m_FenceValue;
     m_Queue->Flush();
@@ -131,7 +134,7 @@ void DX12Swapchain::Present() {
     m_Fence->Wait(m_FrameFenceValues[m_CurrentFrame]);
 
     RECT rect;
-    GetClientRect(static_cast<HWND>(m_Window.Window), &rect);
+    GetClientRect(static_cast<HWND>(m_Desc.Window.Window), &rect);
     if (m_CurrentWidth != rect.right - rect.left || m_CurrentHeight != rect.bottom - rect.top) {
         Resize();
     }

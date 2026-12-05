@@ -685,7 +685,7 @@ PostEffectRenderer::~PostEffectRenderer() {
     if (m_PostEffectPS) delete m_PostEffectPS;
 }
 
-void PostEffectRenderer::RenderToBackBuffer(Texture* colorbuffer, Texture* backbuffer) {
+void PostEffectRenderer::RenderToCompositeBuffer(Texture* colorbuffer, Texture* compositebuffer) {
     m_Queue->SetComputePipelineState(m_PostEffectPS);
 
     float exposure = 1.0f;
@@ -694,7 +694,7 @@ void PostEffectRenderer::RenderToBackBuffer(Texture* colorbuffer, Texture* backb
 
     m_Queue->SetConstantBuffer("ExposureBuffer", m_ExposureCBuffer, false);
     m_Queue->SetTexture("Color", colorbuffer->GetSRV(), false);
-    m_Queue->SetTexture("Swapchain", backbuffer->GetUAV(), false);
+    m_Queue->SetTexture("Composite", compositebuffer->GetUAV(), false);
 
     m_Queue->Dispatch(colorbuffer->GetDesc().Width, colorbuffer->GetDesc().Height, 1);
 }

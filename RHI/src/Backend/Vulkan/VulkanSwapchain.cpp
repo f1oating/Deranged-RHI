@@ -108,8 +108,8 @@ void VulkanSwapchain::CreateSurface() {
 #ifdef WIN32
     VkWin32SurfaceCreateInfoKHR createInfo = {
         .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
-        .hinstance = static_cast<HINSTANCE>(m_Window.Instance),
-        .hwnd = static_cast<HWND>(m_Window.Window)
+        .hinstance = static_cast<HINSTANCE>(m_Desc.Window.Instance),
+        .hwnd = static_cast<HWND>(m_Desc.Window.Window)
     };
     vkCreateWin32SurfaceKHR(m_Device->GetVkInstance(), &createInfo, nullptr, &m_Surface);
 #else
@@ -163,7 +163,7 @@ void VulkanSwapchain::CreateSwapchain() {
         .imageColorSpace = surfaceFormats[surfaceFormatIndex].colorSpace,
         .imageExtent = surfaceCapabilities.currentExtent,
         .imageArrayLayers = 1,
-        .imageUsage = ToVkImageUsageFlags(m_Desc.BindFlags),
+        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = surfaceCapabilities.currentTransform,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,

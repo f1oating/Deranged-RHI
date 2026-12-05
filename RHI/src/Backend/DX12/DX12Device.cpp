@@ -76,6 +76,7 @@ DX12Device::DX12Device(DeviceDesc desc) {
     m_RTVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 32, false);
     m_DSVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 32, false);
     m_SRVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 32, false);
+    m_UAVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 32, false);
     m_SamplerAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 32, false);
 
     m_CommandQueue = new DX12CommandQueue(this);
@@ -86,6 +87,7 @@ DX12Device::~DX12Device() {
         delete m_CommandQueue;
     }
     m_SamplerAllocator.reset();
+    m_UAVAllocator.reset();
     m_SRVAllocator.reset();
     m_DSVAllocator.reset();
     m_RTVAllocator.reset();
@@ -111,12 +113,16 @@ CommandQueue* DX12Device::GetCommandQueue() {
     return m_CommandQueue;
 }
 
-Swapchain* DX12Device::CreateSwapchain(WindowInfo window) {
-    return new DX12Swapchain(window, this, m_CommandQueue);
+Swapchain* DX12Device::CreateSwapchain(SwapchainDesc desc) {
+    return new DX12Swapchain(desc, this, m_CommandQueue);
 }
 
 GraphicsPipelineState* DX12Device::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
     return new DX12GraphicsPipelineState(desc, this);
+}
+
+ComputePipelineState* DX12Device::CreateComputePipelineState(ComputePipelineDesc desc) {
+    return new DX12ComputePipelineState(desc, this);
 }
 
 Texture* DX12Device::CreateTexture(TextureDesc desc) {

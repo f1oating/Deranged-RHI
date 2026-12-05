@@ -101,7 +101,7 @@ public:
     PostEffectRenderer(Device* device);
     ~PostEffectRenderer();
 
-    void RenderToBackBuffer(Texture* colorbuffer, Texture* backbuffer);
+    void RenderToCompositeBuffer(Texture* colorbuffer, Texture* compositebuffer);
 
 private:
     void CreateCBuffers();

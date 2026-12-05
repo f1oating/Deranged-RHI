@@ -18,19 +18,20 @@ class DX12Device;
 
 class DX12Swapchain : public Swapchain {
 public:
-    DX12Swapchain(WindowInfo window, DX12Device* device, DX12CommandQueue* queue);
+    DX12Swapchain(SwapchainDesc desc, DX12Device* device, DX12CommandQueue* queue);
     ~DX12Swapchain() override;
 
     void Resize() override;
 
     Texture* GetCurrentBackBuffer() override;
+    SwapchainDesc GetDesc() override;
 
     void Present() override;
 
 private:
     DX12Device* m_Device = nullptr;
     DX12CommandQueue* m_Queue = nullptr;
-    WindowInfo m_Window;
+    SwapchainDesc m_Desc;
 
     uint32_t m_CurrentWidth = 0;
     uint32_t m_CurrentHeight = 0;

@@ -253,4 +253,143 @@ void DX12GraphicsPipelineState::CreatePipeline() {
     HRESULT hr = m_Device->GetDX12Device()->CreateGraphicsPipelineState(&graphicsPipelineStateDesc, IID_PPV_ARGS(&m_PipelineState));
 }
 
+DX12ComputePipelineState::DX12ComputePipelineState(ComputePipelineDesc desc, DX12Device* device) {
+    m_Device = device;
+    m_Desc = desc;
+
+    CreateRootSignature();
+    CreatePipeline();
+}
+
+DX12ComputePipelineState::~DX12ComputePipelineState() {
+    if (m_RootSignature && m_PipelineState) {
+        m_Device->ReleaseResource(new PipelineStateReleaseResource(m_RootSignature, m_PipelineState));
+    }
+}
+
+ComputePipelineDesc DX12ComputePipelineState::GetDesc() {
+    return m_Desc;
+}
+
+void DX12ComputePipelineState::ReflexShader(Shader shader, std::vector<D3D12_DESCRIPTOR_RANGE>& descriptorRanges,
+    std::vector<D3D12_DESCRIPTOR_RANGE>& samplerDescriptorRanges, uint32_t& offset, uint32_t& samplerOffset) {
+    IDxcUtils* utils = nullptr;
+    DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&utils));
+
+    DxcBuffer buffer = {
+        .Ptr = shader.Data,
+        .Size = shader.Size,
+        .Encoding = 0,
+    };
+
+    ID3D12ShaderReflection* shaderReflection = nullptr;
+    utils->CreateReflection(&buffer, IID_PPV_ARGS(&shaderReflection));
+
+    D3D12_SHADER_DESC desc{};
+    shaderReflection->GetDesc(&desc);
+
+    for (int i = 0; i < desc.BoundResources; i++) {
+        D3D12_SHADER_INPUT_BIND_DESC shaderInputBindDesc = {};
+        shaderReflection->GetResourceBindingDesc(i, &shaderInputBindDesc);
+
+        Descriptor descriptor = {
+            .Type = ToDescriptorType(shaderInputBindDesc.Type),
+            .Space = shaderInputBindDesc.Space,
+            .Binding = shaderInputBindDesc.BindPoint,
+        };
+
+        D3D12_DESCRIPTOR_RANGE descriptorRange = {
+            .RangeType = ToD3D12DescriptorRangeType(shaderInputBindDesc.Type),
+            .NumDescriptors = shaderInputBindDesc.BindCount,
+            .BaseShaderRegister = shaderInputBindDesc.BindPoint,
+            .RegisterSpace = shaderInputBindDesc.Space,
+            .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
+        };
+
+        std::string name = shaderInputBindDesc.Name;
+        if (!m_DescriptorsState.State.contains(name.substr(0, name.find('_')))) {
+            if (descriptor.Type != DescriptorType::Sampler) {
+                descriptorRanges.push_back(descriptorRange);
+                descriptor.Offset = offset;
+                m_DescriptorsState.NumRes++;
+                offset++;
+            } else {
+                samplerDescriptorRanges.push_back(descriptorRange);
+                descriptor.Offset = samplerOffset;
+                m_DescriptorsState.NumSamplers++;
+                samplerOffset++;
+            }
+            m_DescriptorsState.State.emplace(name.substr(0, name.find('_')), descriptor);
+        }
+    }
+
+    shaderReflection->Release();
+    utils->Release();
+}
+
+void DX12ComputePipelineState::CreateRootSignature() {
+    uint32_t offset = 0;
+    uint32_t samplerOffset = 0;
+    std::vector<D3D12_DESCRIPTOR_RANGE> descriptorRanges;
+    std::vector<D3D12_DESCRIPTOR_RANGE> samplerDescriptorRanges;
+
+    if (m_Desc.ComputeShader.Data) ReflexShader(m_Desc.ComputeShader, descriptorRanges, samplerDescriptorRanges, offset, samplerOffset);
+
+    std::vector<D3D12_ROOT_PARAMETER> rootParameters;
+
+    if (HaveResources()) {
+        D3D12_ROOT_DESCRIPTOR_TABLE descriptorTable = {
+            .NumDescriptorRanges = (uint32_t)descriptorRanges.size(),
+            .pDescriptorRanges = descriptorRanges.data()
+        };
+
+        rootParameters.push_back({
+            .ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            .DescriptorTable = descriptorTable,
+            .ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        });
+    }
+
+    if (HaveSamplers()) {
+        D3D12_ROOT_DESCRIPTOR_TABLE descriptorTable = {
+            .NumDescriptorRanges = (uint32_t)samplerDescriptorRanges.size(),
+            .pDescriptorRanges = samplerDescriptorRanges.data()
+        };
+
+        rootParameters.push_back({
+            .ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            .DescriptorTable = descriptorTable,
+            .ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        });
+    }
+
+    D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {
+        .NumParameters = (uint32_t)rootParameters.size(),
+        .pParameters = rootParameters.data(),
+        .NumStaticSamplers = 0,
+        .pStaticSamplers = nullptr
+    };
+
+    ID3DBlob* serializedSignature = nullptr;
+    ID3DBlob* diagnosticBlob = nullptr;
+    HRESULT hr = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0,
+        &serializedSignature, &diagnosticBlob);
+    if (diagnosticBlob) {
+        printf("%s", (const char*)diagnosticBlob->GetBufferPointer());
+        diagnosticBlob->Release();
+    }
+
+    hr = m_Device->GetDX12Device()->CreateRootSignature(0, serializedSignature->GetBufferPointer(),
+        serializedSignature->GetBufferSize(), IID_PPV_ARGS(&m_RootSignature));
+}
+
+void DX12ComputePipelineState::CreatePipeline() {
+    D3D12_COMPUTE_PIPELINE_STATE_DESC computePipelineStateDesc = {
+        .pRootSignature = m_RootSignature,
+        .CS = { m_Desc.ComputeShader.Data, m_Desc.ComputeShader.Size }
+    };
+
+    HRESULT hr = m_Device->GetDX12Device()->CreateComputePipelineState(&computePipelineStateDesc, IID_PPV_ARGS(&m_PipelineState));
+}
+
 } // dx

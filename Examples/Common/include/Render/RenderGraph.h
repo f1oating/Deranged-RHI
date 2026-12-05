@@ -19,6 +19,8 @@ using RGCallback = std::function<void(RenderGraph* renderGraph)>;
 
 enum class RGTextureState {
     None,
+    TransferRead,
+    TransferWrite,
     VertexShaderRead,
     FragmentShaderRead,
     ComputeRead,

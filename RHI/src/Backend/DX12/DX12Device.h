@@ -22,8 +22,9 @@ public:
     void EndFrame() override;
 
     CommandQueue* GetCommandQueue();
-    Swapchain* CreateSwapchain(WindowInfo window) override;
+    Swapchain* CreateSwapchain(SwapchainDesc desc) override;
     GraphicsPipelineState* CreateGraphicsPipelineState(GraphicsPipelineDesc desc) override;
+    ComputePipelineState* CreateComputePipelineState(ComputePipelineDesc desc) override;
     Texture* CreateTexture(TextureDesc desc) override;
     TextureView* CreateTextureView(TextureViewDesc desc) override;
     Buffer* CreateBuffer(BufferDesc desc) override;
@@ -38,6 +39,7 @@ public:
     DescriptorHeap* GetRTVAllocator() { return m_RTVAllocator.get(); }
     DescriptorHeap* GetDSVAllocator() { return m_DSVAllocator.get(); }
     DescriptorHeap* GetSRVAllocator() { return m_SRVAllocator.get(); }
+    DescriptorHeap* GetUAVAllocator() { return m_UAVAllocator.get(); }
     DescriptorHeap* GetSamplerAllocator() { return m_SamplerAllocator.get(); }
     RingBuffer* GetRingBuffer() { return m_RingBuffer.get(); }
 
@@ -56,6 +58,7 @@ private:
     std::unique_ptr<DescriptorHeap> m_RTVAllocator = nullptr;
     std::unique_ptr<DescriptorHeap> m_DSVAllocator = nullptr;
     std::unique_ptr<DescriptorHeap> m_SRVAllocator = nullptr;
+    std::unique_ptr<DescriptorHeap> m_UAVAllocator = nullptr;
     std::unique_ptr<DescriptorHeap> m_SamplerAllocator = nullptr;
 
 };

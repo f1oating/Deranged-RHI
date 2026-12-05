@@ -143,10 +143,10 @@ public:
 
 enum class TextureLayout {
     Undefined,
-    General,
     TransferSRC,
     TransferDST,
     ShaderResource,
+    Storage,
     DepthStencil,
     RenderTarget,
     Present
@@ -156,15 +156,16 @@ enum AccessFlags : uint32_t {
     ACCESS_NONE = 1 << 0,
     ACCESS_SHADER_READ = 1 << 1,
     ACCESS_SHADER_WRITE = 1 << 2,
-    ACCESS_COLOR_ATTACHMENT_READ = 1 << 3,
-    ACCESS_COLOR_ATTACHMENT_WRITE = 1 << 4,
-    ACCESS_DEPTH_STENCIL_ATTACHMENT_READ = 1 << 5,
-    ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE = 1 << 6,
-    ACCESS_TRANSFER_READ = 1 << 7,
-    ACCESS_TRANSFER_WRITE = 1 << 8,
-    ACCESS_VERTEX_READ = 1 << 9,
-    ACCESS_INDEX_READ = 1 << 10,
-    ACCESS_UNIFORM_READ = 1 << 11
+    ACCESS_STORAGE = 1 << 3,
+    ACCESS_COLOR_ATTACHMENT_READ = 1 << 4,
+    ACCESS_COLOR_ATTACHMENT_WRITE = 1 << 5,
+    ACCESS_DEPTH_STENCIL_ATTACHMENT_READ = 1 << 6,
+    ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE = 1 << 7,
+    ACCESS_TRANSFER_READ = 1 << 8,
+    ACCESS_TRANSFER_WRITE = 1 << 9,
+    ACCESS_VERTEX_READ = 1 << 10,
+    ACCESS_INDEX_READ = 1 << 11,
+    ACCESS_UNIFORM_READ = 1 << 12
 };
 
 enum PipelineStageFlags : uint32_t {

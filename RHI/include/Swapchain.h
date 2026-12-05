@@ -27,7 +27,6 @@ struct WindowInfo {
 
 struct SwapchainDesc {
     WindowInfo Window;
-    uint8_t BindFlags = TEXTURE_BIND_RENDER_TARGET;
 };
 
 class Swapchain {

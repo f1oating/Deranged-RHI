@@ -24,6 +24,7 @@ public:
     TextureView* GetRTV() override;
     TextureView* GetDSV() override;
     TextureView* GetSRV() override;
+    TextureView* GetUAV() override;
 
     TextureDesc GetDesc() override;
 
@@ -44,6 +45,7 @@ private:
     TextureView* m_RTV = nullptr;
     TextureView* m_DSV = nullptr;
     TextureView* m_SRV = nullptr;
+    TextureView* m_UAV = nullptr;
 
 };
 
@@ -59,6 +61,7 @@ private:
     void CreateRTV();
     void CreateDSV();
     void CreateSRV();
+    void CreateUAV();
 
 private:
     DX12Device* m_Device = nullptr;
@@ -250,6 +253,8 @@ inline D3D12_BARRIER_LAYOUT ToD3D12BarrierLayout(TextureLayout layout) {
             return  D3D12_BARRIER_LAYOUT_COPY_DEST;
         case TextureLayout::ShaderResource:
             return  D3D12_BARRIER_LAYOUT_SHADER_RESOURCE;
+        case TextureLayout::Storage:
+            return  D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
         case TextureLayout::DepthStencil:
             return D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_WRITE;
         case TextureLayout::RenderTarget:
@@ -272,6 +277,9 @@ inline D3D12_BARRIER_ACCESS ToD3D12BarrierAccess(uint32_t flags) {
     }
     if (flags & ACCESS_SHADER_WRITE) {
         dxFlags |= D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+    }
+    if (flags & ACCESS_STORAGE) {
+        dxFlags |= D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
     }
     if (flags & ACCESS_COLOR_ATTACHMENT_READ) {
         dxFlags |= D3D12_BARRIER_ACCESS_RENDER_TARGET;
@@ -319,6 +327,9 @@ inline D3D12_BARRIER_SYNC ToD3D12BarrierSync(uint32_t flags) {
     if (flags & PIPELINE_STAGE_VERTEX_SHADER) {
         dxFlags |= D3D12_BARRIER_SYNC_VERTEX_SHADING;
     }
+    if (flags & PIPELINE_STAGE_GEOMETRY_SHADER) {
+        dxFlags |= D3D12_BARRIER_SYNC_VERTEX_SHADING;
+    }
     if (flags & PIPELINE_STAGE_FRAGMENT_SHADER) {
         dxFlags |= D3D12_BARRIER_SYNC_PIXEL_SHADING;
     }
@@ -350,6 +361,9 @@ inline D3D12_BARRIER_SYNC ToD3D12BarrierSync(uint32_t flags) {
 inline D3D12_RESOURCE_FLAGS ToD3D12TexResourceFlags(uint8_t flags) {
     D3D12_RESOURCE_FLAGS dxFlags = D3D12_RESOURCE_FLAG_NONE;
 
+    if (flags & TEXTURE_BIND_STORAGE) {
+        dxFlags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    }
     if (flags & TEXTURE_BIND_RENDER_TARGET) {
         dxFlags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     }
@@ -362,6 +376,10 @@ inline D3D12_RESOURCE_FLAGS ToD3D12TexResourceFlags(uint8_t flags) {
 
 inline D3D12_RESOURCE_FLAGS ToD3D12BufResourceFlags(uint8_t flags) {
     D3D12_RESOURCE_FLAGS dxFlags = D3D12_RESOURCE_FLAG_NONE;
+
+    if (flags & BUFFER_BIND_STORAGE) {
+        dxFlags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    }
 
     return dxFlags;
 }
@@ -530,6 +548,23 @@ inline D3D12_SRV_DIMENSION ToD3D12SRVDimension(TextureViewDimension type) {
             return D3D12_SRV_DIMENSION_TEXTURE3D;
         default:
             return D3D12_SRV_DIMENSION_TEXTURE2D;
+    }
+}
+
+inline D3D12_UAV_DIMENSION ToD3D12UAVDimension(TextureViewDimension type) {
+    switch (type) {
+        case TextureViewDimension::Texture1D:
+            return D3D12_UAV_DIMENSION_TEXTURE1D;
+        case TextureViewDimension::Texture1DArray:
+            return D3D12_UAV_DIMENSION_TEXTURE1DARRAY;
+        case TextureViewDimension::Texture2D:
+            return D3D12_UAV_DIMENSION_TEXTURE2D;
+        case TextureViewDimension::Texture2DArray:
+            return D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
+        case TextureViewDimension::Texture3D:
+            return D3D12_UAV_DIMENSION_TEXTURE3D;
+        default:
+            return D3D12_UAV_DIMENSION_TEXTURE2D;
     }
 }
 

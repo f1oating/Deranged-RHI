@@ -357,6 +357,10 @@ void  VulkanCommandQueue::CopyToTexture(Texture* dst, uint64_t size, void* data,
     ReleaseResource(new ReleaseResourceWrapper(new BufferReleaseResource(m_Device->GetVkDevice(), staging, memory)));
 }
 
+void VulkanCommandQueue::CopyToTexture(Texture* dst, Texture* src, TextureSubresourceLayers subresource) {
+
+}
+
 void VulkanCommandQueue::Flush() {
     SubmitCommandBuffer();
     AcquireCommandBuffer();

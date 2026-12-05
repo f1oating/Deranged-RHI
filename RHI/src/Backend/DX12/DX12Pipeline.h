@@ -49,6 +49,38 @@ private:
 
 };
 
+class DX12ComputePipelineState : public ComputePipelineState {
+public:
+    DX12ComputePipelineState(ComputePipelineDesc desc, DX12Device* device);
+    ~DX12ComputePipelineState() override;
+
+    ComputePipelineDesc GetDesc() override;
+
+    bool HaveResources() const { return m_DescriptorsState.NumRes; }
+    bool HaveSamplers() const { return m_DescriptorsState.NumSamplers; }
+
+    ID3D12RootSignature* GetRootSignature() { return m_RootSignature; }
+    ID3D12PipelineState* GetPipelineState() { return m_PipelineState; };
+    DescriptorState GetDescriptorsState() { return m_DescriptorsState; }
+
+private:
+    void ReflexShader(Shader shader, std::vector<D3D12_DESCRIPTOR_RANGE>& descriptorRanges,
+        std::vector<D3D12_DESCRIPTOR_RANGE>& samplerDescriptorRanges, uint32_t& offset, uint32_t& samplerOffset);
+    void CreateRootSignature();
+    void CreatePipeline();
+
+private:
+    DX12Device* m_Device = nullptr;
+
+    ComputePipelineDesc m_Desc;
+
+    ID3D12RootSignature* m_RootSignature = nullptr;
+    ID3D12PipelineState* m_PipelineState = nullptr;
+
+    DescriptorState m_DescriptorsState;
+
+};
+
 struct PipelineStateReleaseResource : ReleaseResourceBase {
     ID3D12RootSignature* RootSignature;
     ID3D12PipelineState* PipelineState;
@@ -272,6 +304,8 @@ inline D3D12_DESCRIPTOR_RANGE_TYPE ToD3D12DescriptorRangeType(D3D_SHADER_INPUT_T
             return D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
         case D3D_SIT_TEXTURE:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        case D3D_SIT_UAV_RWTYPED:
+            return D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
         case D3D_SIT_SAMPLER:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
         default:

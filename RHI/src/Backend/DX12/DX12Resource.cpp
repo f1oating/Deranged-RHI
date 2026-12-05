@@ -49,6 +49,9 @@ DX12Texture::~DX12Texture() {
     if (m_SRV) {
         delete m_SRV;
     }
+    if (m_UAV) {
+        delete m_UAV;
+    }
     m_Device->ReleaseResource(new TextureReleaseResource(m_Resource));
 }
 
@@ -85,6 +88,17 @@ TextureView* DX12Texture::GetSRV() {
     return m_SRV;
 }
 
+TextureView* DX12Texture::GetUAV() {
+    if (!m_UAV) {
+        TextureViewDesc uavDesc = {
+            .Tex = this,
+            .Type = TextureViewType::UAV
+        };
+        m_UAV = new DX12TextureView(uavDesc, m_Device);
+    }
+    return m_UAV;
+}
+
 TextureDesc DX12Texture::GetDesc() {
     return m_Desc;
 }
@@ -103,6 +117,9 @@ DX12TextureView::DX12TextureView(TextureViewDesc desc, DX12Device* device) {
         case TextureViewType::SRV:
             CreateSRV();
             break;
+        case TextureViewType::UAV:
+            CreateUAV();
+            break;
         default:
             CreateSRV();
     }
@@ -119,6 +136,9 @@ DX12TextureView::~DX12TextureView() {
                 break;
             case TextureViewType::SRV:
                 m_Device->ReleaseResource(new DescriptorAllocationReleaseResource(m_Device->GetSRVAllocator(), m_Allocation));
+                break;
+            case TextureViewType::UAV:
+                m_Device->ReleaseResource(new DescriptorAllocationReleaseResource(m_Device->GetUAVAllocator(), m_Allocation));
                 break;
             default:
                 m_Device->ReleaseResource(new DescriptorAllocationReleaseResource(m_Device->GetSRVAllocator(), m_Allocation));
@@ -269,6 +289,48 @@ void DX12TextureView::CreateSRV() {
     }
 
     m_Device->GetDX12Device()->CreateShaderResourceView(vkTex->GetDX12Resource(), &srvDesc, m_Allocation.GetCPUHandle(0));
+}
+
+void DX12TextureView::CreateUAV() {
+    m_Allocation = m_Device->GetUAVAllocator()->Allocate(1);
+    m_ClearFlags = ToD3D12ClearFlags(m_Desc.Tex->GetDesc().Format);
+
+    DX12Texture* vkTex = static_cast<DX12Texture*>(m_Desc.Tex);
+
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {
+        .Format = ToDXGIFormat(vkTex->GetDesc().Format),
+        .ViewDimension = ToD3D12UAVDimension(m_Desc.Dimension)
+    };
+
+    if (m_Desc.Dimension == TextureViewDimension::Texture1D) {
+        uavDesc.Texture1D = {
+            .MipSlice = m_Desc.BaseMipLevel
+        };
+    } else if (m_Desc.Dimension == TextureViewDimension::Texture1DArray) {
+        uavDesc.Texture1DArray = {
+            .MipSlice = m_Desc.BaseMipLevel,
+            .FirstArraySlice = m_Desc.BaseArrayLayer,
+            .ArraySize = m_Desc.ArrayLayers
+        };
+    } else if (m_Desc.Dimension == TextureViewDimension::Texture2D) {
+        uavDesc.Texture2D = {
+            .MipSlice = m_Desc.BaseMipLevel,
+        };
+    } else if (m_Desc.Dimension == TextureViewDimension::Texture2DArray) {
+        uavDesc.Texture2DArray = {
+            .MipSlice = m_Desc.BaseMipLevel,
+            .FirstArraySlice = m_Desc.BaseArrayLayer,
+            .ArraySize = m_Desc.ArrayLayers,
+        };
+    } else if (m_Desc.Dimension == TextureViewDimension::Texture3D) {
+        uavDesc.Texture3D = {
+            .MipSlice = m_Desc.BaseMipLevel,
+            .FirstWSlice = 0,
+            .WSize = 1
+        };
+    }
+
+    m_Device->GetDX12Device()->CreateUnorderedAccessView(vkTex->GetDX12Resource(), nullptr, &uavDesc, m_Allocation.GetCPUHandle(0));
 }
 
 DX12Buffer::DX12Buffer(BufferDesc desc, DX12Device* device) {

@@ -157,12 +157,16 @@ uint32_t RenderGraph::CalculateAccessFlags(RGTextureState state) {
     switch (state) {
         case RGTextureState::None:
             return ACCESS_NONE;
+        case RGTextureState::TransferRead:
+            return ACCESS_TRANSFER_READ;
+        case RGTextureState::TransferWrite:
+            return ACCESS_TRANSFER_WRITE;
         case RGTextureState::VertexShaderRead:
         case RGTextureState::FragmentShaderRead:
         case RGTextureState::ComputeRead:
             return ACCESS_SHADER_READ;
         case RGTextureState::ComputeReadWrite:
-            return ACCESS_SHADER_WRITE | ACCESS_SHADER_READ;
+            return ACCESS_STORAGE;
         case RGTextureState::DepthStencil:
             return ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE;
         case RGTextureState::RenderTarget:
@@ -174,6 +178,9 @@ uint32_t RenderGraph::CalculatePipelineStage(RGTextureState state) {
     switch (state) {
         case RGTextureState::None:
             return PIPELINE_STAGE_NONE;
+        case RGTextureState::TransferRead:
+        case RGTextureState::TransferWrite:
+            return PIPELINE_STAGE_TRANSFER;
         case RGTextureState::VertexShaderRead:
             return PIPELINE_STAGE_VERTEX_SHADER;
         case RGTextureState::FragmentShaderRead:
@@ -192,13 +199,17 @@ TextureLayout RenderGraph::CalculateTextureLayout(RGTextureState state) {
     switch (state) {
         case RGTextureState::None:
             return TextureLayout::Undefined;
+        case RGTextureState::TransferRead:
+            return TextureLayout::TransferSRC;
+        case RGTextureState::TransferWrite:
+            return TextureLayout::TransferDST;
         case RGTextureState::VertexShaderRead:
             return TextureLayout::ShaderResource;
         case RGTextureState::FragmentShaderRead:
         case RGTextureState::ComputeRead:
             return TextureLayout::ShaderResource;
         case RGTextureState::ComputeReadWrite:
-            return TextureLayout::General;
+            return TextureLayout::Storage;
         case RGTextureState::DepthStencil:
             return TextureLayout::DepthStencil;
         case RGTextureState::RenderTarget:

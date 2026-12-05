@@ -15,7 +15,8 @@ DX12CommandQueue::DX12CommandQueue(DX12Device* device) {
     D3D12_COMMAND_QUEUE_DESC queueDesc = {};
     HRESULT hr = m_Device->GetDX12Device()->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_Queue));
     m_CommandAllocatorPool = std::make_unique<CommandAllocatorPool>(m_Device->GetDX12Device());
-    m_DescriptorsStateManager = std::make_unique<DescriptorsStateManager>(m_Device->GetDX12Device());
+    m_GraphicsDescriptorsStateManager = std::make_unique<DescriptorsStateManager>(m_Device->GetDX12Device());
+    m_ComputeDescriptorsStateManager = std::make_unique<DescriptorsStateManager>(m_Device->GetDX12Device());
 
     m_Fence = new DX12Fence(m_Device);
     hr = m_Device->GetDX12Device()->CreateCommandList1(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
@@ -34,7 +35,8 @@ DX12CommandQueue::~DX12CommandQueue() {
     if (m_CommandList) {
         m_CommandList->Release();
     }
-    m_DescriptorsStateManager.reset();
+    m_GraphicsDescriptorsStateManager.reset();
+    m_ComputeDescriptorsStateManager.reset();
     m_CommandAllocatorPool.reset();
     if (m_Queue) {
         m_Queue->Release();
@@ -54,9 +56,17 @@ void DX12CommandQueue::Signal(Fence* fence, uint64_t value) {
 void DX12CommandQueue::SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) {
     DX12GraphicsPipelineState* dxGraphicsPipelineState = static_cast<DX12GraphicsPipelineState*>(graphicsPipelineState);
 
-    m_DescriptorsStateManager->SetState(dxGraphicsPipelineState->GetDescriptorsState());
+    m_GraphicsDescriptorsStateManager->SetState(dxGraphicsPipelineState->GetDescriptorsState());
     m_GraphicsPipeline = dxGraphicsPipelineState;
     m_GraphicsPipelineBound = false;
+}
+
+void DX12CommandQueue::SetComputePipelineState(ComputePipelineState* computePipelineState) {
+    DX12ComputePipelineState* dxComputePipelineState = static_cast<DX12ComputePipelineState*>(computePipelineState);
+
+    m_ComputeDescriptorsStateManager->SetState(dxComputePipelineState->GetDescriptorsState());
+    m_ComputePipeline = dxComputePipelineState;
+    m_ComputePipelineBound = false;
 }
 
 void DX12CommandQueue::SetViewport(Viewport viewport) {
@@ -106,25 +116,38 @@ void DX12CommandQueue::SetIndexBuffer(Buffer* buffer) {
     m_IndexBufferBound = false;
 }
 
-void DX12CommandQueue::SetConstantBuffer(std::string name, Buffer* buffer) {
+void DX12CommandQueue::SetConstantBuffer(std::string name, Buffer* buffer, bool graphics) {
     DX12Buffer* dxBuffer = static_cast<DX12Buffer*>(buffer);
     D3D12_CONSTANT_BUFFER_VIEW_DESC desc = {
         .BufferLocation = dxBuffer->GetDX12Resource()->GetGPUVirtualAddress() + dxBuffer->GetOffset(),
         .SizeInBytes = (uint32_t)AlignUp((uint32_t)dxBuffer->GetDesc().Size, 256),
     };
-    m_DescriptorsStateManager->SetCBV(name, desc);
+
+    if (graphics) {
+        m_GraphicsDescriptorsStateManager->SetCBV(name, desc);
+    } else {
+        m_ComputeDescriptorsStateManager->SetCBV(name, desc);
+    }
 }
 
-void DX12CommandQueue::SetTexture(std::string name, TextureView* textureView) {
+void DX12CommandQueue::SetTexture(std::string name, TextureView* textureView, bool graphics) {
     DX12TextureView* dxTextureView = static_cast<DX12TextureView*>(textureView);
 
-    m_DescriptorsStateManager->SetSRV(name, dxTextureView->GetAllocation());
+    if (graphics) {
+        m_GraphicsDescriptorsStateManager->SetSRV(name, dxTextureView->GetAllocation());
+    } else {
+        m_ComputeDescriptorsStateManager->SetSRV(name, dxTextureView->GetAllocation());
+    }
 }
 
-void DX12CommandQueue::SetSampler(std::string name, Sampler* sampler) {
+void DX12CommandQueue::SetSampler(std::string name, Sampler* sampler, bool graphics) {
     DX12Sampler* dxSampler = static_cast<DX12Sampler*>(sampler);
 
-    m_DescriptorsStateManager->SetSampler(name, dxSampler->GetAllocation());
+    if (graphics) {
+        m_GraphicsDescriptorsStateManager->SetSampler(name, dxSampler->GetAllocation());
+    } else {
+        m_ComputeDescriptorsStateManager->SetSampler(name, dxSampler->GetAllocation());
+    }
 }
 
 void DX12CommandQueue::DrawInstanced(uint32_t vertexCount, uint32_t instanceCount,
@@ -132,7 +155,7 @@ void DX12CommandQueue::DrawInstanced(uint32_t vertexCount, uint32_t instanceCoun
     BoundDirtyResources();
     ClearRenderAttachmentsIfNeeded();
 
-    auto [allocation, samplerAllocation] = m_DescriptorsStateManager->WriteAndAllocate(m_CommandAllocatorNumber);
+    auto [allocation, samplerAllocation] = m_GraphicsDescriptorsStateManager->WriteAndAllocate(m_CommandAllocatorNumber);
     if (m_GraphicsPipeline->HaveResources()) {
         m_CommandList->SetGraphicsRootDescriptorTable(0, allocation.GetGPUHandle(0));
     }
@@ -148,7 +171,7 @@ void DX12CommandQueue::DrawIndexedInstanced(uint32_t indexCount, uint32_t instan
     BoundDirtyResources();
     ClearRenderAttachmentsIfNeeded();
 
-    auto [allocation, samplerAllocation] = m_DescriptorsStateManager->WriteAndAllocate(m_CommandAllocatorNumber);
+    auto [allocation, samplerAllocation] = m_GraphicsDescriptorsStateManager->WriteAndAllocate(m_CommandAllocatorNumber);
     if (m_GraphicsPipeline->HaveResources()) {
         m_CommandList->SetGraphicsRootDescriptorTable(0, allocation.GetGPUHandle(0));
     }
@@ -157,6 +180,33 @@ void DX12CommandQueue::DrawIndexedInstanced(uint32_t indexCount, uint32_t instan
     }
 
     m_CommandList->DrawIndexedInstanced(indexCount, instanceCount, startIndex, vertexOffset, startInstance);
+}
+
+void DX12CommandQueue::Dispatch(uint32_t x, uint32_t y, uint32_t z) {
+    if (!m_ComputeDescriptorHeapsBound) {
+        ID3D12DescriptorHeap* heaps[2] = {
+            m_ComputeDescriptorsStateManager->GetDX12Heap(), m_ComputeDescriptorsStateManager->GetDX12SamplerHeap()
+        };
+        m_CommandList->SetDescriptorHeaps(2, heaps);
+        m_ComputeDescriptorHeapsBound = true;
+        m_GraphicsDescriptorHeapsBound = false;
+    }
+    if (!m_ComputePipelineBound) {
+        m_CommandList->SetComputeRootSignature(m_ComputePipeline->GetRootSignature());
+        m_CommandList->SetPipelineState(m_ComputePipeline->GetPipelineState());
+        m_ComputePipelineBound = true;
+        m_GraphicsPipelineBound = false;
+    }
+
+    auto [allocation, samplerAllocation] = m_ComputeDescriptorsStateManager->WriteAndAllocate(m_CommandAllocatorNumber);
+    if (m_ComputePipeline->HaveResources()) {
+        m_CommandList->SetComputeRootDescriptorTable(0, allocation.GetGPUHandle(0));
+    }
+    if (m_ComputePipeline->HaveSamplers()) {
+        m_CommandList->SetComputeRootDescriptorTable(1, samplerAllocation.GetGPUHandle(0));
+    }
+
+    m_CommandList->Dispatch(x, y, z);
 }
 
 void DX12CommandQueue::Barrier(uint32_t srcStage, uint32_t dstStage,
@@ -311,6 +361,27 @@ void DX12CommandQueue::CopyToTexture(Texture* dst, uint64_t size, void* data, Te
     ReleaseResource(new ReleaseResourceWrapper(new BufferReleaseResource(src)));
 }
 
+void DX12CommandQueue::CopyToTexture(Texture* dst, Texture* src, TextureSubresourceLayers subresource) {
+    DX12Texture* dxDst = static_cast<DX12Texture*>(dst);
+    DX12Texture* dxSrc = static_cast<DX12Texture*>(src);
+
+    for (int i = 0; i < subresource.ArraysCount; i++) {
+        D3D12_TEXTURE_COPY_LOCATION srcLocation = {
+            .pResource = dxSrc->GetDX12Resource(),
+            .Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            .SubresourceIndex = subresource.ArrayLayer + i
+        };
+
+        D3D12_TEXTURE_COPY_LOCATION dstLocation = {
+            .pResource = dxDst->GetDX12Resource(),
+            .Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            .SubresourceIndex = subresource.ArrayLayer + i
+        };
+
+        m_CommandList->CopyTextureRegion(&dstLocation, 0, 0, 0, &srcLocation, nullptr);
+    }
+}
+
 void DX12CommandQueue::Flush() {
     SubmitCommandList();
     AcquireCommandAllocator();
@@ -324,12 +395,16 @@ void DX12CommandQueue::ReleaseResource(ReleaseResourceWrapper* resource) {
 void DX12CommandQueue::EndFrame() {
     uint64_t completedValue = m_Fence->GetCompletedValue();
     m_CommandAllocatorPool->Poll(completedValue);
-    m_DescriptorsStateManager->FreeFrames(completedValue);
+    m_GraphicsDescriptorsStateManager->FreeFrames(completedValue);
+    m_ComputeDescriptorsStateManager->FreeFrames(completedValue);
     m_ReleaseManager.DiscardResources(completedValue);
 }
 
 void DX12CommandQueue::MarkResourcesDirty() {
+    m_GraphicsDescriptorHeapsBound = false;
+    m_ComputeDescriptorHeapsBound = false;
     m_GraphicsPipelineBound = false;
+    m_ComputePipelineBound = false;
     m_ViewportBound = false;
     m_ScissorBound = false;
     m_VertexBufferBound = false;
@@ -337,10 +412,20 @@ void DX12CommandQueue::MarkResourcesDirty() {
 }
 
 void DX12CommandQueue::BoundDirtyResources() {
+    if (!m_GraphicsDescriptorHeapsBound) {
+        ID3D12DescriptorHeap* heaps[2] = {
+            m_GraphicsDescriptorsStateManager->GetDX12Heap(), m_GraphicsDescriptorsStateManager->GetDX12SamplerHeap()
+        };
+        m_CommandList->SetDescriptorHeaps(2, heaps);
+        m_GraphicsDescriptorHeapsBound = true;
+        m_ComputeDescriptorHeapsBound = false;
+    }
     if (!m_GraphicsPipelineBound) {
         m_CommandList->SetGraphicsRootSignature(m_GraphicsPipeline->GetRootSignature());
         m_CommandList->SetPipelineState(m_GraphicsPipeline->GetPipelineState());
         m_CommandList->IASetPrimitiveTopology(ToD3D12PrimitiveTopology(m_GraphicsPipeline->GetDesc().PrimitiveTopology));
+        m_GraphicsPipelineBound = true;
+        m_ComputePipelineBound = false;
     }
     if (!m_ViewportBound) {
         D3D12_VIEWPORT dxViewport = {
@@ -352,6 +437,7 @@ void DX12CommandQueue::BoundDirtyResources() {
             .MaxDepth = m_Viewport.MaxDepth
         };
         m_CommandList->RSSetViewports(1, &dxViewport);
+        m_ViewportBound = true;
     }
     if (!m_ScissorBound) {
         D3D12_RECT dxScissor = {
@@ -360,8 +446,8 @@ void DX12CommandQueue::BoundDirtyResources() {
             .right = m_Scissor.Right,
             .bottom = m_Scissor.Bottom
         };
-
         m_CommandList->RSSetScissorRects(1, &dxScissor);
+        m_ScissorBound = true;
     }
     if (!m_VertexBufferBound) {
         D3D12_VERTEX_BUFFER_VIEW vertexBufferView = {
@@ -370,6 +456,7 @@ void DX12CommandQueue::BoundDirtyResources() {
             .StrideInBytes = m_VertexBuffer->GetDesc().Stride
         };
         m_CommandList->IASetVertexBuffers(0, 1, &vertexBufferView);
+        m_VertexBufferBound = true;
     }
     if (!m_IndexBufferBound) {
         D3D12_INDEX_BUFFER_VIEW indexBufferView = {
@@ -378,6 +465,7 @@ void DX12CommandQueue::BoundDirtyResources() {
             .Format = DXGI_FORMAT_R32_UINT
         };
         m_CommandList->IASetIndexBuffer(&indexBufferView);
+        m_IndexBufferBound = true;
     }
     if (!m_RenderAttachmentsBound) {
         std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> rtvHandles;
@@ -387,6 +475,7 @@ void DX12CommandQueue::BoundDirtyResources() {
         D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = m_DSV ? m_DSV->GetAllocation().GetCPUHandle(0) : D3D12_CPU_DESCRIPTOR_HANDLE{};
         m_CommandList->OMSetRenderTargets(rtvHandles.size(),
         rtvHandles.data(), false, m_DSV ? &dsvHandle : nullptr);
+        m_RenderAttachmentsBound = true;
     }
 }
 
@@ -407,8 +496,6 @@ void DX12CommandQueue::ClearRenderAttachmentsIfNeeded() {
 void DX12CommandQueue::AcquireCommandAllocator() {
     m_CommandAllocator = m_CommandAllocatorPool->AcquireCommandAllocator();
     m_CommandList->Reset(m_CommandAllocator, nullptr);
-    ID3D12DescriptorHeap* heaps[2] = { m_DescriptorsStateManager->GetDX12Heap(), m_DescriptorsStateManager->GetDX12SamplerHeap() };
-    m_CommandList->SetDescriptorHeaps(2, heaps);
     m_CommandAllocatorNumber++;
 }
 
