@@ -358,7 +358,28 @@ void  VulkanCommandQueue::CopyToTexture(Texture* dst, uint64_t size, void* data,
 }
 
 void VulkanCommandQueue::CopyToTexture(Texture* dst, Texture* src, TextureSubresourceLayers subresource) {
+    if (m_InsideRendering) {
+        EndRendering();
+    }
 
+    VulkanTexture* vkDst = static_cast<VulkanTexture*>(dst);
+    VulkanTexture* vkSrc = static_cast<VulkanTexture*>(src);
+
+    VkImageSubresourceLayers vkSubresource = {
+        .aspectMask = vkDst->GetVkAspectFlags(),
+        .mipLevel = 0,
+        .baseArrayLayer = subresource.ArrayLayer,
+        .layerCount = subresource.ArraysCount
+    };
+    VkImageCopy copyRegion = {
+        .srcSubresource = vkSubresource,
+        .srcOffset = 0,
+        .dstSubresource = vkSubresource,
+        .dstOffset = 0,
+        .extent = { vkDst->GetDesc().Width, vkDst->GetDesc().Height, 1 }
+    };
+    vkCmdCopyImage(m_CommandBuffer, vkSrc->GetVkImage(), ToVkImageLayout(vkSrc->GetLayout()),
+        vkDst->GetVkImage(), ToVkImageLayout(vkDst->GetLayout()), 1, &copyRegion);
 }
 
 void VulkanCommandQueue::Flush() {
@@ -439,6 +460,7 @@ void VulkanCommandQueue::SubmitCommandBuffer() {
 
 void VulkanCommandQueue::MarkResourcesDirty() {
     m_GraphicsPipelineBound = false;
+    m_ComputePipelineBound = false;
     m_ViewportBound = false;
     m_ScissorBound = false;
     m_VertexBufferBound = false;
@@ -448,6 +470,7 @@ void VulkanCommandQueue::MarkResourcesDirty() {
 void VulkanCommandQueue::BoundDirtyResources() {
     if (!m_GraphicsPipelineBound) {
         vkCmdBindPipeline(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_GraphicsPipeline->GetVkPipeline());
+        m_GraphicsPipelineBound = true;
     }
     if (!m_ViewportBound) {
         VkViewport vkViewport = {
@@ -458,25 +481,27 @@ void VulkanCommandQueue::BoundDirtyResources() {
             .minDepth = m_Viewport.MinDepth,
             .maxDepth = m_Viewport.MaxDepth
         };
-
         vkCmdSetViewport(m_CommandBuffer, 0, 1, &vkViewport);
+        m_ViewportBound = true;
     }
     if (!m_ScissorBound) {
         VkRect2D vkScissor = {
             .offset = { m_Scissor.Left, m_Scissor.Top },
             .extent = { (uint32_t)m_Scissor.Right, (uint32_t)m_Scissor.Bottom },
         };
-
         vkCmdSetScissor(m_CommandBuffer, 0, 1, &vkScissor);
+        m_ScissorBound = true;
     }
     if (!m_VertexBufferBound) {
         VkBuffer vkBuffers = { m_VertexBuffer->GetVkBuffer() };
         VkDeviceSize offset = 0;
         vkCmdBindVertexBuffers(m_CommandBuffer, 0, 1, &vkBuffers, &offset);
+        m_VertexBufferBound = true;
     }
     if (!m_IndexBufferBound) {
         VkDeviceSize offset = 0;
         vkCmdBindIndexBuffer(m_CommandBuffer, m_IndexBuffer->GetVkBuffer(), offset, VK_INDEX_TYPE_UINT32);
+        m_IndexBufferBound = true;
     }
 }
 

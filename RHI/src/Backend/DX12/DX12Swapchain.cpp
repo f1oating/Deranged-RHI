@@ -53,7 +53,7 @@ DX12Swapchain::DX12Swapchain(SwapchainDesc desc, DX12Device* device, DX12Command
             .ArrayLayers = 1,
             .Samples = 1,
             .Format = TextureFormat::B8G8R8A8_UNORM,
-            .BindFlags = TEXTURE_BIND_RENDER_TARGET
+            .BindFlags = TEXTURE_BIND_RENDER_TARGET | TEXTURE_BIND_TRANSFER_DST
         };
         m_Textures[i] = new DX12Texture(desc, resource, m_Device);
     }

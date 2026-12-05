@@ -163,7 +163,7 @@ void VulkanSwapchain::CreateSwapchain() {
         .imageColorSpace = surfaceFormats[surfaceFormatIndex].colorSpace,
         .imageExtent = surfaceCapabilities.currentExtent,
         .imageArrayLayers = 1,
-        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = surfaceCapabilities.currentTransform,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
@@ -188,7 +188,7 @@ void VulkanSwapchain::CreateSwapchain() {
             .ArrayLayers = 1,
             .Samples = 1,
             .Format = TextureFormat::B8G8R8A8_UNORM,
-            .BindFlags = TEXTURE_BIND_RENDER_TARGET
+            .BindFlags = TEXTURE_BIND_RENDER_TARGET || TEXTURE_BIND_TRANSFER_DST
         };
         m_Textures[i] = new VulkanTexture(desc, m_Device, swapchainImages[i]);
     }
