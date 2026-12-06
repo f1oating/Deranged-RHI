@@ -36,6 +36,7 @@ private:
 
     Buffer* m_TransformCBuffer = nullptr;
     Buffer* m_LightCBuffer = nullptr;
+    Buffer* m_CameraCBuffer = nullptr;
     Sampler* m_Sampler = nullptr;
 
     GraphicsPipelineState* m_MeshPS = nullptr;

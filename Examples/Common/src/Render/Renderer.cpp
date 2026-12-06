@@ -19,6 +19,7 @@ MeshRenderer::MeshRenderer(Device* device) {
 MeshRenderer::~MeshRenderer() {
     if (m_TransformCBuffer) delete m_TransformCBuffer;
     if (m_LightCBuffer) delete m_LightCBuffer;
+    if (m_CameraCBuffer) delete m_CameraCBuffer;
     if (m_Sampler) delete m_Sampler;
 
     if (m_MeshPS) delete m_MeshPS;
@@ -50,12 +51,21 @@ void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* came
             void* lightCBufferPtr = m_LightCBuffer->Map();
             memcpy(lightCBufferPtr, &light, sizeof(Light));
 
+            glm::vec3 cameraPos = camera->GetPosition();
+            void* cameraCBufferPtr = m_CameraCBuffer->Map();
+            memcpy(cameraCBufferPtr, &cameraPos, sizeof(glm::vec3));
+
             m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
             m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
+            m_Queue->SetConstantBuffer("CameraBuffer", m_CameraCBuffer);
 
             Material material = model->GetMaterial(mesh.MaterialIndex);
             m_Queue->SetTexture("Diffuse", material.Diffuse->GetSRV());
             m_Queue->SetTexture("Normal", material.Normal->GetSRV());
+            m_Queue->SetTexture("Roughness", material.Roughness->GetSRV());
+            m_Queue->SetTexture("Metallic", material.Metallic->GetSRV());
+            m_Queue->SetTexture("AO", material.AO->GetSRV());
+
             m_Queue->SetSampler("Sampler", m_Sampler);
 
             m_Queue->DrawIndexedInstanced(mesh.NumIndices);
@@ -133,6 +143,13 @@ void MeshRenderer::CreateCBuffers() {
         .Usage = BufferUsage::Dynamic
     };
     m_LightCBuffer = m_Device->CreateBuffer(lightCBufferDesc);
+
+    BufferDesc cameraCBufferDesc = {
+        .Size = sizeof(glm::vec3),
+        .BindFlags = BUFFER_BIND_UNIFORM,
+        .Usage = BufferUsage::Dynamic
+    };
+    m_CameraCBuffer = m_Device->CreateBuffer(cameraCBufferDesc);
 }
 
 void MeshRenderer::CreateSampler() {

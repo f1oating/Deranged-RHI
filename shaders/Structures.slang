@@ -10,6 +10,10 @@ struct Light {
     float3 Directional; // in view space
 }
 
+struct Camera {
+    float3 Position;
+}
+
 struct Exposure {
     float Exposure;
 }

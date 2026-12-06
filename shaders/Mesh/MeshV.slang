@@ -10,6 +10,7 @@ struct Input {
 
 struct Output {
     float4 Position : SV_Position;
+    float3 WorldPosition : POSITION;
     float2 UV : TEXCOORD;
     float3 Normal : NORMAL;
     float3 Tangent : TANGENT;
@@ -27,6 +28,7 @@ Output main(Input input) {
     Output output;
 
     output.Position = mul(worldViewProjection, float4(input.Position, 1.0));
+    output.WorldPosition = mul(worldView, float4(input.Position, 1.0)).xyz;
     output.UV = input.UV;
 
     output.Normal = input.Normal;

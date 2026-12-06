@@ -31,6 +31,9 @@ struct VertexPositionTexture {
 struct Material {
     Texture* Diffuse;
     Texture* Normal;
+    Texture* Roughness;
+    Texture* Metallic;
+    Texture* AO;
 };
 
 struct Mesh {

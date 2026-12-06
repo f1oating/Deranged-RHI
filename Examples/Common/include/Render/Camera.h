@@ -24,6 +24,8 @@ public:
 
     void ProcessResize(int width, int height);
 
+    glm::vec3 GetPosition() { return m_Position; }
+
     glm::mat4 GetViewMatrix();
     glm::mat4 GetProjectionMatrix();
 

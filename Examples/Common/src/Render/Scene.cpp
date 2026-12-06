@@ -20,7 +20,10 @@ Model::Model(const char* path, Device* device, CommandQueue* queue) {
 Model::~Model() {
     for (auto material : m_Materials) {
         if (material.Diffuse) delete material.Diffuse;
-        if (material.Diffuse) delete material.Normal;
+        if (material.Normal) delete material.Normal;
+        if (material.Roughness) delete material.Roughness;
+        if (material.Metallic) delete material.Metallic;
+        if (material.AO) delete material.AO;
     }
     m_Materials.clear();
     for (auto mesh : m_Meshes) {
@@ -101,6 +104,81 @@ void Model::LoadModel(const char* path) {
 
             m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER,
             {}, { { material.Normal, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ } });
+        }
+
+        if (true) {
+            int width, height, channels;
+            std::string fullPath = std::string("resources/models/sharp-boulder2-roughness.png");
+            std::replace(fullPath.begin(), fullPath.end(), '\\', '/');
+            unsigned char* loadedData = stbi_load(fullPath.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+
+            TextureDesc textureDesc = {
+                .Width = (uint32_t)width,
+                .Height = (uint32_t)height,
+                .ArrayLayers = 1,
+                .BindFlags = TEXTURE_BIND_TRANSFER_DST | TEXTURE_BIND_SHADER_RESOURCE
+            };
+            material.Roughness = m_Device->CreateTexture(textureDesc);
+
+            m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_TRANSFER,
+            {}, { { material.Roughness, TextureLayout::TransferDST, ACCESS_NONE, ACCESS_TRANSFER_WRITE } });
+
+            m_Queue->CopyToTexture(material.Roughness, width * height * 4, loadedData, { 0, 1 });
+
+            stbi_image_free(loadedData);
+
+            m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER,
+            {}, { { material.Roughness, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ } });
+        }
+
+        if (true) {
+            int width, height, channels;
+            std::string fullPath = std::string("resources/models/sharp-boulder2-metallic.png");
+            std::replace(fullPath.begin(), fullPath.end(), '\\', '/');
+            unsigned char* loadedData = stbi_load(fullPath.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+
+            TextureDesc textureDesc = {
+                .Width = (uint32_t)width,
+                .Height = (uint32_t)height,
+                .ArrayLayers = 1,
+                .BindFlags = TEXTURE_BIND_TRANSFER_DST | TEXTURE_BIND_SHADER_RESOURCE
+            };
+            material.Metallic = m_Device->CreateTexture(textureDesc);
+
+            m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_TRANSFER,
+            {}, { { material.Metallic, TextureLayout::TransferDST, ACCESS_NONE, ACCESS_TRANSFER_WRITE } });
+
+            m_Queue->CopyToTexture(material.Metallic, width * height * 4, loadedData, { 0, 1 });
+
+            stbi_image_free(loadedData);
+
+            m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER,
+            {}, { { material.Metallic, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ } });
+        }
+
+        if (true) {
+            int width, height, channels;
+            std::string fullPath = std::string("resources/models/sharp-boulder2-ao.png");
+            std::replace(fullPath.begin(), fullPath.end(), '\\', '/');
+            unsigned char* loadedData = stbi_load(fullPath.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+
+            TextureDesc textureDesc = {
+                .Width = (uint32_t)width,
+                .Height = (uint32_t)height,
+                .ArrayLayers = 1,
+                .BindFlags = TEXTURE_BIND_TRANSFER_DST | TEXTURE_BIND_SHADER_RESOURCE
+            };
+            material.AO = m_Device->CreateTexture(textureDesc);
+
+            m_Queue->Barrier(PIPELINE_STAGE_NONE, PIPELINE_STAGE_TRANSFER,
+            {}, { { material.AO, TextureLayout::TransferDST, ACCESS_NONE, ACCESS_TRANSFER_WRITE } });
+
+            m_Queue->CopyToTexture(material.AO, width * height * 4, loadedData, { 0, 1 });
+
+            stbi_image_free(loadedData);
+
+            m_Queue->Barrier(PIPELINE_STAGE_TRANSFER, PIPELINE_STAGE_FRAGMENT_SHADER,
+            {}, { { material.AO, TextureLayout::ShaderResource, ACCESS_TRANSFER_WRITE, ACCESS_SHADER_READ } });
         }
 
         m_Materials.push_back(material);
