@@ -103,10 +103,9 @@ private:
 
 struct Transform {
     glm::mat4 World;
+    glm::mat4 TransInvWorld;
     glm::mat4 View;
     glm::mat4 Projection;
-
-    glm::mat4 TransInvWorldView;
 };
 
 struct Light {

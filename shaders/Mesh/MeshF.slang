@@ -55,15 +55,13 @@ float3 GetNormalFromNormalMap(Input input) {
 [shader("fragment")]
 float4 main(Input input) : SV_Target {
     float3 normal = GetNormalFromNormalMap(input);
-    normal = normalize(mul(float3x3(TransformBuffer.TransInvWorldView), normal));
     float3 diffuse = Diffuse.Sample(Sampler, input.UV).xyz;
     float roughness = Roughness.Sample(Sampler, input.UV).x;
     float metallic = Metallic.Sample(Sampler, input.UV).x;
     float ao = AO.Sample(Sampler, input.UV).x;
 
     float3 N = normal;
-    float4x4 worldView = mul(TransformBuffer.View, TransformBuffer.World);
-    float3 V = normalize(mul(worldView, float4(CameraBuffer.Position, 1.0)).xyz - input.WorldPosition);
+    float3 V = normalize(CameraBuffer.Position - input.WorldPosition);
 
     float3 F0 = float3(0.04);
     F0 = lerp(F0, diffuse, metallic);

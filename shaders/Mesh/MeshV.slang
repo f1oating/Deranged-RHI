@@ -28,12 +28,12 @@ Output main(Input input) {
     Output output;
 
     output.Position = mul(worldViewProjection, float4(input.Position, 1.0));
-    output.WorldPosition = mul(worldView, float4(input.Position, 1.0)).xyz;
+    output.WorldPosition = mul(TransformBuffer.World, float4(input.Position, 1.0)).xyz;
     output.UV = input.UV;
 
-    output.Normal = input.Normal;
-    output.Tangent = input.Tangent;
-    output.Bitangent = input.Bitangent;
+    output.Normal = mul(float3x3(TransformBuffer.TransInvWorld), input.Normal);
+    output.Tangent = mul(float3x3(TransformBuffer.TransInvWorld), input.Tangent);
+    output.Bitangent = mul(float3x3(TransformBuffer.TransInvWorld), input.Bitangent);
 
     return output;
 }

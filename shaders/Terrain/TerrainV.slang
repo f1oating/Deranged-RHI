@@ -23,7 +23,7 @@ Output main(Input input) {
     Output output;
     output.Position = mul(worldViewProjection, float4(input.Position, 1.0));
     output.UV = input.UV;
-    output.Normal = mul(TransformBuffer.TransInvWorldView, float4(input.Normal, 1.0)).xyz;
+    output.Normal = mul(TransformBuffer.TransInvWorld, float4(input.Normal, 1.0)).xyz;
 
     return output;
 }

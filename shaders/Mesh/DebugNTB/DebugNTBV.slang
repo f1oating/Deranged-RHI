@@ -25,9 +25,9 @@ Output main(Input input) {
     Output output;
 
     output.Position = mul(worldView, float4(input.Position, 1.0));
-    output.Normal = mul(float3x3(worldView), input.Normal);
-    output.Tangent = mul(float3x3(worldView), input.Tangent);
-    output.Bitangent = mul(float3x3(worldView), input.Bitangent);
+    output.Normal = mul(float3x3(TransformBuffer.TransInvWorld), input.Normal);
+    output.Tangent = mul(float3x3(TransformBuffer.TransInvWorld), input.Tangent);
+    output.Bitangent = mul(float3x3(TransformBuffer.TransInvWorld), input.Bitangent);
 
     return output;
 }

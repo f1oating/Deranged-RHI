@@ -39,19 +39,19 @@ void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* came
 
             Transform transform{};
             transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
             transform.View = camera->GetViewMatrix();
             transform.Projection = camera->GetProjectionMatrix();
-            transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
             Light light{};
-            light.Directional = transform.TransInvWorldView * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
+            light.Directional = transform.TransInvWorld * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
             void* lightCBufferPtr = m_LightCBuffer->Map();
             memcpy(lightCBufferPtr, &light, sizeof(Light));
 
-            glm::vec3 cameraPos = camera->GetPosition();
+            glm::vec3 cameraPos = SYSTEM_FIX_MATRIX * glm::vec4(camera->GetPosition(), 1.0f);
             void* cameraCBufferPtr = m_CameraCBuffer->Map();
             memcpy(cameraCBufferPtr, &cameraPos, sizeof(glm::vec3));
 
@@ -85,9 +85,9 @@ void MeshRenderer::RenderDebugTBN(std::vector<Model*>& models, Camera* camera) {
 
             Transform transform{};
             transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
             transform.View = camera->GetViewMatrix();
             transform.Projection = camera->GetProjectionMatrix();
-            transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -111,9 +111,9 @@ void MeshRenderer::RenderDebugNormalMap(std::vector<Model*>& models, Camera* cam
 
             Transform transform{};
             transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
             transform.View = camera->GetViewMatrix();
             transform.Projection = camera->GetProjectionMatrix();
-            transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -333,15 +333,15 @@ void TerrainRenderer::RenderToColorBuffer(Terrain* terrain, Camera* camera, doub
 
     Transform transform{};
     transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
+    transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
     transform.View = camera->GetViewMatrix();
     transform.Projection = camera->GetProjectionMatrix();
-    transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
     Light light{};
-    light.Directional = transform.TransInvWorldView * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
+    light.Directional = transform.TransInvWorld * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
     void* lightCBufferPtr = m_LightCBuffer->Map();
     memcpy(lightCBufferPtr, &light, sizeof(Light));
 
@@ -364,9 +364,9 @@ void TerrainRenderer::RenderDebugNormals(Terrain* terrain, Camera* camera) {
 
     Transform transform{};
     transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
+    transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
     transform.View = camera->GetViewMatrix();
     transform.Projection = camera->GetProjectionMatrix();
-    transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -519,9 +519,9 @@ void SkyboxRenderer::RenderToColorBuffer(TextureView* skybox, Camera* camera) {
 
     Transform transform{};
     transform.World = SYSTEM_FIX_MATRIX;
+    transform.TransInvWorld = SYSTEM_FIX_MATRIX;
     transform.View = glm::mat4(glm::mat3(camera->GetViewMatrix()));
     transform.Projection = camera->GetProjectionMatrix();
-    transform.TransInvWorldView = glm::transpose(glm::inverse(camera->GetViewMatrix() * SYSTEM_FIX_MATRIX));
 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(transform));
