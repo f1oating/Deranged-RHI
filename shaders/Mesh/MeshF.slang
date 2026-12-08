@@ -16,7 +16,7 @@ struct Input {
 ConstantBuffer<Transform> TransformBuffer : register(b0);
 
 [vk::binding(1, 0)]
-Texture2D<float4> Diffuse : register(t0);
+Texture2D<float4> Albedo : register(t0);
 
 [vk::binding(2, 0)]
 Texture2D<float4> Normal : register(t1);
@@ -55,7 +55,7 @@ float3 GetNormalFromNormalMap(Input input) {
 [shader("fragment")]
 float4 main(Input input) : SV_Target {
     float3 normal = GetNormalFromNormalMap(input);
-    float3 diffuse = Diffuse.Sample(Sampler, input.UV).xyz;
+    float3 albedo = Albedo.Sample(Sampler, input.UV).xyz;
     float roughness = Roughness.Sample(Sampler, input.UV).x;
     float metallic = Metallic.Sample(Sampler, input.UV).x;
     float ao = AO.Sample(Sampler, input.UV).x;
@@ -64,7 +64,7 @@ float4 main(Input input) : SV_Target {
     float3 V = normalize(CameraBuffer.Position - input.WorldPosition);
 
     float3 F0 = float3(0.04);
-    F0 = lerp(F0, diffuse, metallic);
+    F0 = lerp(F0, albedo, metallic);
 
     float3 Lo = float3(0.0);
     float3 L = normalize(LightBuffer.Directional);
@@ -80,13 +80,13 @@ float4 main(Input input) : SV_Target {
     kD *= 1.0 - metallic;
 
     float3 numerator = NDF * G * F;
-    float denominator = 4.0 * max(dot(N, V), 0.0) * max(dot(N, L), 0.0) + 0.0001;
-    float3 specular = numerator / denominator;
+    float denominator = 4.0 * max(dot(N, V), 0.0) * max(dot(N, L), 0.0);
+    float3 specular = numerator / max(denominator, 0.0001);
 
     float NdotL = max(dot(N, L), 0.0);
-    Lo += (kD * diffuse / PI + specular) * radiance * NdotL;
+    Lo += (kD * albedo / PI + specular) * radiance * NdotL;
 
-    float3 ambient = AMBIENT * diffuse * ao;
+    float3 ambient = AMBIENT * albedo * ao;
     float3 color = ambient + Lo;
 
     return float4(color, 1.0);

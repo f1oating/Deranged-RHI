@@ -60,7 +60,7 @@ void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* came
             m_Queue->SetConstantBuffer("CameraBuffer", m_CameraCBuffer);
 
             Material material = model->GetMaterial(mesh.MaterialIndex);
-            m_Queue->SetTexture("Diffuse", material.Diffuse->GetSRV());
+            m_Queue->SetTexture("Albedo", material.Diffuse->GetSRV());
             m_Queue->SetTexture("Normal", material.Normal->GetSRV());
             m_Queue->SetTexture("Roughness", material.Roughness->GetSRV());
             m_Queue->SetTexture("Metallic", material.Metallic->GetSRV());

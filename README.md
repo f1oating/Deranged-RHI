@@ -32,9 +32,10 @@ So now it also contains Renderer.
 Here I list all features that Renderer currently have
 
 - Shaders: (Vertex, Fragment, Geometry, Compute)
-- Terrain: (Heightmap terrain rendering)
+- Terrain: (Heightmap Mesh)
 - Skybox
 - Normal Mapping
+- PBR
 - Light (Directional)
 - Render Graph (Auto Barriers, Pass execution)
 - Debug:
@@ -43,6 +44,3 @@ Here I list all features that Renderer currently have
   - Normals from Normal map with Geometry Shader
 - HDR (with exposure)
 - Gamma
-
-That`s only Renderer features, I see no reason to list all
-RHI feature beecause its all better to show on practise
