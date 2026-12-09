@@ -39,6 +39,10 @@ private:
     Buffer* m_CameraCBuffer = nullptr;
     Sampler* m_Sampler = nullptr;
 
+    ShaderResources* m_MeshSR = nullptr;
+    ShaderResources* m_MeshDebugTBNSR = nullptr;
+    ShaderResources* m_MeshDebugNormalMapSR = nullptr;
+
     GraphicsPipelineState* m_MeshPS = nullptr;
     GraphicsPipelineState* m_MeshDebugTBNPS = nullptr;
     GraphicsPipelineState* m_MeshDebugNormalMapPS = nullptr;
@@ -66,6 +70,9 @@ private:
     Buffer* m_LightCBuffer = nullptr;
     Sampler* m_Sampler = nullptr;
 
+    ShaderResources* m_TerrainSR = nullptr;
+    ShaderResources* m_TerrainDebugNormalSR = nullptr;
+
     GraphicsPipelineState* m_TerrainPS = nullptr;
     GraphicsPipelineState* m_TerrainDebugNormalPS = nullptr;
 
@@ -92,7 +99,10 @@ private:
     Buffer* m_TransformCBuffer = nullptr;
     Sampler* m_Sampler = nullptr;
 
+    ShaderResources* m_SkyboxSR = nullptr;
+
     GraphicsPipelineState* m_SkyboxPS = nullptr;
+
     Mesh m_Cube;
 
 };
@@ -114,6 +124,8 @@ private:
     CommandQueue* m_Queue = nullptr;
 
     Buffer* m_ExposureCBuffer = nullptr;
+
+    ShaderResources* m_PostEffectSR = nullptr;
 
     ComputePipelineState* m_PostEffectPS = nullptr;
 

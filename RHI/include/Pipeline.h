@@ -15,6 +15,63 @@ struct Shader {
     uint64_t Size;
 };
 
+class ShaderBinding {
+public:
+    virtual ~ShaderBinding() = default;
+
+};
+
+struct GraphicsShaderProgramDesc {
+    Shader VertexShader;
+    Shader GeometryShader;
+    Shader FragmentShader;
+};
+
+class GraphicsShaderProgram {
+public:
+    virtual ~GraphicsShaderProgram() = default;
+
+    virtual ShaderBinding* GetBindingByName(std::string name) = 0;
+
+};
+
+struct ComputeShaderProgramDesc {
+    Shader ComputeShader;
+};
+
+class ComputeShaderProgram {
+public:
+    virtual ~ComputeShaderProgram() = default;
+
+    virtual ShaderBinding* GetBindingByName(std::string name) = 0;
+
+};
+
+enum class PipelineLayoutBindingType {
+    Descriptor,
+    // RootConstant,
+    // DescriptorTable
+};
+
+struct PipelineLayoutBinding {
+    ShaderBinding* Binding;
+    PipelineLayoutBindingType Type = PipelineLayoutBindingType::Descriptor;
+};
+
+struct PipelineLayoutDesc {
+    std::vector<PipelineLayoutBinding> Bindings;
+};
+
+class ShaderResources {
+public:
+    virtual ~ShaderResources() = default;
+
+    virtual void SetShaderResource(std::string name, Buffer* buffer) = 0;
+    virtual void SetShaderResource(std::string name, TextureView* textureView) = 0;
+    virtual void SetShaderResource(std::string name, Sampler* sampler) = 0;
+
+};
+
 enum class Topology {
     PointList,
     LineList,
@@ -153,9 +210,8 @@ struct BlendDesc {
 };
 
 struct GraphicsPipelineDesc {
-    Shader VertexShader;
-    Shader GeometryShader;
-    Shader FragmentShader;
+    GraphicsShaderProgram* ShaderProgram;
+    PipelineLayoutDesc PipelineLayout;
     VertexInputDesc VertexInput;
     RasterizationDesc Rasterization;
     DepthStencilDesc DepthStencil;
@@ -169,17 +225,22 @@ class GraphicsPipelineState {
 public:
     virtual ~GraphicsPipelineState() = default;
 
+    virtual ShaderResources* CreateShaderResources() = 0;
+
     virtual GraphicsPipelineDesc GetDesc() = 0;
 
 };
 
 struct ComputePipelineDesc {
-    Shader ComputeShader;
+    ComputeShaderProgram* ShaderProgram;
+    PipelineLayoutDesc PipelineLayout;
 };
 
 class ComputePipelineState {
 public:
     virtual ~ComputePipelineState() = default;
+
+    virtual ShaderResources* CreateShaderResources() = 0;
 
     virtual ComputePipelineDesc GetDesc() = 0;
 

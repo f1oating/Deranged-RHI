@@ -9,7 +9,7 @@
 #include <vector>
 #include <volk.h>
 #include <memory>
-#include <array>
+#include <unordered_map>
 
 namespace vk {
 
@@ -33,23 +33,13 @@ private:
 };
 
 struct Descriptor {
+    uint32_t Set;
+    uint32_t Binding;
     VkDescriptorType Type;
     union {
         VkDescriptorImageInfo ImageInfo;
         VkDescriptorBufferInfo BufferInfo;
     };
-};
-
-struct DescriptorSet {
-    VkDescriptorSetLayout Layout;
-    VkDescriptorSet Set;
-    std::array<Descriptor, 32> Descriptors;
-    uint32_t DescriptorIndices;
-};
-
-struct DescriptorState {
-    std::array<DescriptorSet, 8> Sets;
-    uint8_t SetIndices;
 };
 
 class DescriptorManager {
@@ -61,19 +51,15 @@ public:
     DescriptorManager(DescriptorManager&& other) = delete;
     DescriptorManager& operator=(DescriptorManager&& other) = delete;
 
-    void SetDescriptorState(DescriptorState descriptorState);
-
-    void WriteBufferInfo(uint32_t set, uint32_t binding, VkDescriptorBufferInfo bufferInfo);
-    void WriteImageInfo(uint32_t set, uint32_t binding, VkDescriptorImageInfo imageInfo);
-
-    void WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineBindPoint bind, VkPipelineLayout layout, uint64_t frame);
+    void WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineBindPoint bind, VkPipelineLayout layout,
+        std::unordered_map<uint32_t, VkDescriptorSetLayout> descriptorSetLayouts,
+        std::unordered_map<std::string, Descriptor> state, uint64_t frame);
 
     void Free(uint64_t frame);
 
 private:
     VkDevice m_Device = nullptr;
     std::unique_ptr<DescriptorPool> m_DescriptorPool = nullptr;
-    DescriptorState m_DescriptorState;
     std::deque<std::pair<VkDescriptorSet, uint64_t>> m_ReleaseQueue;
 
 };

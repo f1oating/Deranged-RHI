@@ -14,8 +14,7 @@ VulkanCommandQueue::VulkanCommandQueue(uint32_t queueIndex, VulkanDevice* device
     m_Device = device;
     vkGetDeviceQueue(m_Device->GetVkDevice(), m_QueueIndex, 0, &m_Queue);
     m_CommandBufferPool = std::make_unique<CommandBufferPool>(m_Device->GetVkDevice(), m_QueueIndex);
-    m_GraphicsDescriptorManager = std::make_unique<DescriptorManager>(m_Device->GetVkDevice());
-    m_ComputeDescriptorManager = std::make_unique<DescriptorManager>(m_Device->GetVkDevice());
+    m_DescriptorManager = std::make_unique<DescriptorManager>(m_Device->GetVkDevice());
     m_Fence = new VulkanFence(m_Device);
 
     AcquireCommandBuffer();
@@ -25,8 +24,7 @@ VulkanCommandQueue::~VulkanCommandQueue() {
     if (m_Fence) {
         delete m_Fence;
     }
-    m_ComputeDescriptorManager.reset();
-    m_GraphicsDescriptorManager.reset();
+    m_DescriptorManager.reset();
     m_CommandBufferPool.reset();
     m_ReleaseManager.Clear();
 }
@@ -44,7 +42,6 @@ void VulkanCommandQueue::Signal(Fence* fence, uint64_t value) {
 void VulkanCommandQueue::SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) {
     VulkanGraphicsPipelineState* vkGraphicsPipelineState = static_cast<VulkanGraphicsPipelineState*>(graphicsPipelineState);
 
-    m_GraphicsDescriptorManager->SetDescriptorState(vkGraphicsPipelineState->GetDescriptorState());
     m_GraphicsPipeline = vkGraphicsPipelineState;
     m_GraphicsPipelineBound = false;
 }
@@ -52,7 +49,6 @@ void VulkanCommandQueue::SetGraphicsPipelineState(GraphicsPipelineState* graphic
 void VulkanCommandQueue::SetComputePipelineState(ComputePipelineState* computePipelineState) {
     VulkanComputePipelineState* vkComputePipelineState = static_cast<VulkanComputePipelineState*>(computePipelineState);
 
-    m_ComputeDescriptorManager->SetDescriptorState(vkComputePipelineState->GetDescriptorState());
     m_ComputePipeline = vkComputePipelineState;
     m_ComputePipelineBound = false;
 }
@@ -106,66 +102,15 @@ void VulkanCommandQueue::SetIndexBuffer(Buffer* buffer) {
     m_IndexBufferBound = false;
 }
 
-void VulkanCommandQueue::SetConstantBuffer(std::string name, Buffer* buffer, bool graphics) {
-    VulkanBuffer* vkBuffer = static_cast<VulkanBuffer*>(buffer);
-
-    VkDescriptorBufferInfo bufferInfo = {
-        .buffer = vkBuffer->GetVkBuffer(),
-        .offset = vkBuffer->GetOffset(),
-        .range = vkBuffer->GetDesc().Size
-    };
+void VulkanCommandQueue::SetShaderResources(ShaderResources* shaderResources, bool graphics) {
+    VulkanShaderResources* vkShaderResources = static_cast<VulkanShaderResources*>(shaderResources);
 
     if (graphics) {
-        if (!m_GraphicsPipeline) return;
-        const auto [set, binding] = m_GraphicsPipeline->GetBindingPlace(name);
-
-        m_GraphicsDescriptorManager->WriteBufferInfo(set, binding, bufferInfo);
+        m_GraphicsShaderResources = vkShaderResources;
+        m_GraphicsShaderResourcesBound = false;
     } else {
-        if (!m_ComputePipeline) return;
-        const auto [set, binding] = m_ComputePipeline->GetBindingPlace(name);
-
-        m_ComputeDescriptorManager->WriteBufferInfo(set, binding, bufferInfo);
-    }
-}
-
-void VulkanCommandQueue::SetTexture(std::string name, TextureView* textureView, bool graphics) {
-    VulkanTextureView* vkTextureView = static_cast<VulkanTextureView*>(textureView);
-
-    VkDescriptorImageInfo imageInfo = {
-        .imageView = vkTextureView->GetVkImageView(),
-        .imageLayout = ToVkImageLayout(vkTextureView->GetVkTexture()->GetLayout())
-    };
-
-    if (graphics) {
-        if (!m_GraphicsPipeline) return;
-        const auto [set, binding] = m_GraphicsPipeline->GetBindingPlace(name);
-
-        m_GraphicsDescriptorManager->WriteImageInfo(set, binding, imageInfo);
-    } else {
-        if (!m_ComputePipeline) return;
-        const auto [set, binding] = m_ComputePipeline->GetBindingPlace(name);
-
-        m_ComputeDescriptorManager->WriteImageInfo(set, binding, imageInfo);
-    }
-}
-
-void VulkanCommandQueue::SetSampler(std::string name, Sampler* sampler, bool graphics) {
-    VulkanSampler* vkSampler = static_cast<VulkanSampler*>(sampler);
-
-    VkDescriptorImageInfo imageInfo = {
-        .sampler = vkSampler->GetVkSampler()
-    };
-
-    if (graphics) {
-        if (!m_GraphicsPipeline) return;
-        const auto [set, binding] = m_GraphicsPipeline->GetBindingPlace(name);
-
-        m_GraphicsDescriptorManager->WriteImageInfo(set, binding, imageInfo);
-    } else {
-        if (!m_ComputePipeline) return;
-        const auto [set, binding] = m_ComputePipeline->GetBindingPlace(name);
-
-        m_ComputeDescriptorManager->WriteImageInfo(set, binding, imageInfo);
+        m_ComputeShaderResources = vkShaderResources;
+        m_ComputeShaderResourcesBound = false;
     }
 }
 
@@ -178,7 +123,13 @@ void VulkanCommandQueue::DrawInstanced(uint32_t vertexCount, uint32_t instanceCo
     BoundDirtyResources();
     ClearDirtyAttachmentsIfInsideRendering();
 
-    m_GraphicsDescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_GraphicsPipeline->GetVkLayout(), m_CommandBufferNumber);
+    if (!m_GraphicsShaderResourcesBound) {
+        m_DescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            m_GraphicsPipeline->GetVkLayout(),
+            m_GraphicsShaderResources->GetDescriptorSetLayouts(),
+            m_GraphicsShaderResources->GetDescriptorState(), m_CommandBufferNumber);
+        m_GraphicsShaderResourcesBound = true;
+    }
 
     vkCmdDraw(m_CommandBuffer, vertexCount, instanceCount, startVertex, startInstance);
 }
@@ -192,7 +143,13 @@ void VulkanCommandQueue::DrawIndexedInstanced(uint32_t indexCount, uint32_t inst
     BoundDirtyResources();
     ClearDirtyAttachmentsIfInsideRendering();
 
-    m_GraphicsDescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_GraphicsPipeline->GetVkLayout(), m_CommandBufferNumber);
+    if (!m_GraphicsShaderResourcesBound) {
+        m_DescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            m_GraphicsPipeline->GetVkLayout(),
+            m_GraphicsShaderResources->GetDescriptorSetLayouts(),
+            m_GraphicsShaderResources->GetDescriptorState(), m_CommandBufferNumber);
+        m_GraphicsShaderResourcesBound = true;
+    }
 
     vkCmdDrawIndexed(m_CommandBuffer, indexCount, instanceCount, startIndex, vertexOffset, startInstance);
 }
@@ -203,7 +160,13 @@ void VulkanCommandQueue::Dispatch(uint32_t x, uint32_t y, uint32_t z) {
         m_ComputePipelineBound = true;
     }
 
-    m_ComputeDescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, m_ComputePipeline->GetVkLayout(), m_CommandBufferNumber);
+    if (!m_ComputeShaderResourcesBound) {
+        m_DescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+            m_ComputePipeline->GetVkLayout(),
+            m_ComputeShaderResources->GetDescriptorSetLayouts(),
+            m_ComputeShaderResources->GetDescriptorState(), m_CommandBufferNumber);
+        m_ComputeShaderResourcesBound = true;
+    }
 
     vkCmdDispatch(m_CommandBuffer, x, y, z);
 }
@@ -404,8 +367,7 @@ void VulkanCommandQueue::ReleaseResource(ReleaseResourceWrapper* releaseResource
 void VulkanCommandQueue::EndFrame() {
     uint64_t completedFenceValue = m_Fence->GetCompletedValue();
     m_CommandBufferPool->Poll(completedFenceValue);
-    m_GraphicsDescriptorManager->Free(completedFenceValue);
-    m_ComputeDescriptorManager->Free(completedFenceValue);
+    m_DescriptorManager->Free(completedFenceValue);
     m_ReleaseManager.DiscardResources(completedFenceValue);
 }
 
@@ -459,10 +421,15 @@ void VulkanCommandQueue::SubmitCommandBuffer() {
 }
 
 void VulkanCommandQueue::MarkResourcesDirty() {
+    m_GraphicsShaderResourcesBound = false;
+    m_ComputeShaderResourcesBound = false;
+
     m_GraphicsPipelineBound = false;
     m_ComputePipelineBound = false;
+
     m_ViewportBound = false;
     m_ScissorBound = false;
+
     m_VertexBufferBound = false;
     m_IndexBufferBound = false;
 }

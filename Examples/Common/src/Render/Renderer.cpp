@@ -22,6 +22,10 @@ MeshRenderer::~MeshRenderer() {
     if (m_CameraCBuffer) delete m_CameraCBuffer;
     if (m_Sampler) delete m_Sampler;
 
+    if (m_MeshSR) delete m_MeshSR;
+    if (m_MeshDebugTBNSR) delete m_MeshDebugTBNSR;
+    if (m_MeshDebugNormalMapSR) delete m_MeshDebugNormalMapSR;
+
     if (m_MeshPS) delete m_MeshPS;
     if (m_MeshDebugTBNPS) delete m_MeshDebugTBNPS;
     if (m_MeshDebugNormalMapPS) delete m_MeshDebugNormalMapPS;
@@ -55,18 +59,20 @@ void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* came
             void* cameraCBufferPtr = m_CameraCBuffer->Map();
             memcpy(cameraCBufferPtr, &cameraPos, sizeof(glm::vec3));
 
-            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-            m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
-            m_Queue->SetConstantBuffer("CameraBuffer", m_CameraCBuffer);
+            m_MeshSR->SetShaderResource("TransformBuffer", m_TransformCBuffer);
+            m_MeshSR->SetShaderResource("LightBuffer", m_LightCBuffer);
+            m_MeshSR->SetShaderResource("CameraBuffer", m_CameraCBuffer);
 
             Material material = model->GetMaterial(mesh.MaterialIndex);
-            m_Queue->SetTexture("Albedo", material.Diffuse->GetSRV());
-            m_Queue->SetTexture("Normal", material.Normal->GetSRV());
-            m_Queue->SetTexture("Roughness", material.Roughness->GetSRV());
-            m_Queue->SetTexture("Metallic", material.Metallic->GetSRV());
-            m_Queue->SetTexture("AO", material.AO->GetSRV());
+            m_MeshSR->SetShaderResource("Albedo", material.Diffuse->GetSRV());
+            m_MeshSR->SetShaderResource("Normal", material.Normal->GetSRV());
+            m_MeshSR->SetShaderResource("Roughness", material.Roughness->GetSRV());
+            m_MeshSR->SetShaderResource("Metallic", material.Metallic->GetSRV());
+            m_MeshSR->SetShaderResource("AO", material.AO->GetSRV());
 
-            m_Queue->SetSampler("Sampler", m_Sampler);
+            m_MeshSR->SetShaderResource("Sampler", m_Sampler);
+
+            m_Queue->SetShaderResources(m_MeshSR);
 
             m_Queue->DrawIndexedInstanced(mesh.NumIndices);
         }
@@ -92,7 +98,9 @@ void MeshRenderer::RenderDebugTBN(std::vector<Model*>& models, Camera* camera) {
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
-            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+            m_MeshDebugTBNSR->SetShaderResource("TransformBuffer", m_TransformCBuffer);
+
+            m_Queue->SetShaderResources(m_MeshDebugTBNSR);
 
             m_Queue->DrawIndexedInstanced(mesh.NumIndices);
         }
@@ -118,11 +126,13 @@ void MeshRenderer::RenderDebugNormalMap(std::vector<Model*>& models, Camera* cam
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
-            m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+            m_MeshDebugNormalMapSR->SetShaderResource("TransformBuffer", m_TransformCBuffer);
 
             Material material = model->GetMaterial(mesh.MaterialIndex);
-            m_Queue->SetTexture("Normal", material.Normal->GetSRV());
-            m_Queue->SetSampler("Sampler", m_Sampler);
+            m_MeshDebugNormalMapSR->SetShaderResource("Normal", material.Normal->GetSRV());
+            m_MeshDebugNormalMapSR->SetShaderResource("Sampler", m_Sampler);
+
+            m_Queue->SetShaderResources(m_MeshDebugNormalMapSR);
 
             m_Queue->DrawIndexedInstanced(mesh.NumIndices);
         }
@@ -170,6 +180,27 @@ void MeshRenderer::CreatePipelines() {
             .Size = fragmentSource.size()
         };
 
+        GraphicsShaderProgramDesc shaderProgramDesc = {
+            .VertexShader = vertexShader,
+            .FragmentShader = fragmentShader,
+        };
+
+        GraphicsShaderProgram* program = m_Device->CreateGraphicsShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                { program->GetBindingByName("TransformBuffer") },
+                { program->GetBindingByName("Albedo") },
+                { program->GetBindingByName("Normal") },
+                { program->GetBindingByName("Roughness") },
+                { program->GetBindingByName("Metallic") },
+                { program->GetBindingByName("AO") },
+                { program->GetBindingByName("Sampler") },
+                { program->GetBindingByName("LightBuffer") },
+                { program->GetBindingByName("CameraBuffer") },
+            }
+        };
+
         VertexInputDesc inputDesc = {
             {
                 { "POSITION", ValueType::Float3 },
@@ -191,8 +222,8 @@ void MeshRenderer::CreatePipelines() {
         };
 
         GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .FragmentShader = fragmentShader,
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc,
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
@@ -200,7 +231,11 @@ void MeshRenderer::CreatePipelines() {
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
+
         m_MeshPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_MeshSR = m_MeshPS->CreateShaderResources();
+
+        delete program;
     }
 
     {
@@ -220,6 +255,20 @@ void MeshRenderer::CreatePipelines() {
             .Size = fragmentSource.size()
         };
 
+        GraphicsShaderProgramDesc shaderProgramDesc = {
+            .VertexShader = vertexShader,
+            .GeometryShader = geometryShader,
+            .FragmentShader = fragmentShader,
+        };
+
+        GraphicsShaderProgram* program = m_Device->CreateGraphicsShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                { program->GetBindingByName("TransformBuffer") },
+            }
+        };
+
         VertexInputDesc inputDesc = {
             {
                 { "POSITION", ValueType::Float3 },
@@ -241,9 +290,8 @@ void MeshRenderer::CreatePipelines() {
         };
 
         GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .GeometryShader = geometryShader,
-            .FragmentShader = fragmentShader,
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc,
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
@@ -251,7 +299,11 @@ void MeshRenderer::CreatePipelines() {
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
+
         m_MeshDebugTBNPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_MeshDebugTBNSR = m_MeshDebugTBNPS->CreateShaderResources();
+
+        delete program;
     }
     {
         auto vertexSource = ShaderCompiler::CompileShader("Mesh/DebugNormalMap/DebugNormalMapV.slang");
@@ -270,6 +322,22 @@ void MeshRenderer::CreatePipelines() {
             .Size = fragmentSource.size()
         };
 
+        GraphicsShaderProgramDesc shaderProgramDesc = {
+            .VertexShader = vertexShader,
+            .GeometryShader = geometryShader,
+            .FragmentShader = fragmentShader,
+        };
+
+        GraphicsShaderProgram* program = m_Device->CreateGraphicsShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                { program->GetBindingByName("TransformBuffer") },
+                { program->GetBindingByName("Normal") },
+                { program->GetBindingByName("Sampler") },
+            }
+        };
+
         VertexInputDesc inputDesc = {
             {
                 { "POSITION", ValueType::Float3 },
@@ -291,9 +359,8 @@ void MeshRenderer::CreatePipelines() {
         };
 
         GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .GeometryShader = geometryShader,
-            .FragmentShader = fragmentShader,
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc,
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
@@ -301,7 +368,11 @@ void MeshRenderer::CreatePipelines() {
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
+
         m_MeshDebugNormalMapPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_MeshDebugTBNSR = m_MeshDebugNormalMapPS->CreateShaderResources();
+
+        delete program;
     }
 }
 
@@ -318,6 +389,9 @@ TerrainRenderer::~TerrainRenderer() {
     if (m_TransformCBuffer) delete m_TransformCBuffer;
     if (m_LightCBuffer) delete m_LightCBuffer;
     if (m_Sampler) delete m_Sampler;
+
+    if (m_TerrainSR) delete m_TerrainSR;
+    if (m_TerrainDebugNormalSR) delete m_TerrainDebugNormalSR;
 
     if (m_TerrainPS) delete m_TerrainPS;
     if (m_TerrainDebugNormalPS) delete m_TerrainDebugNormalPS;
@@ -345,11 +419,13 @@ void TerrainRenderer::RenderToColorBuffer(Terrain* terrain, Camera* camera, doub
     void* lightCBufferPtr = m_LightCBuffer->Map();
     memcpy(lightCBufferPtr, &light, sizeof(Light));
 
-    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-    m_Queue->SetConstantBuffer("LightBuffer", m_LightCBuffer);
+    m_TerrainSR->SetShaderResource("TransformBuffer", m_TransformCBuffer);
+    m_TerrainSR->SetShaderResource("LightBuffer", m_LightCBuffer);
 
-    m_Queue->SetTexture("Diffuse", terrain->GetTexture()->GetSRV());
-    m_Queue->SetSampler("Sampler", m_Sampler);
+    m_TerrainSR->SetShaderResource("Diffuse", terrain->GetTexture()->GetSRV());
+    m_TerrainSR->SetShaderResource("Sampler", m_Sampler);
+
+    m_Queue->SetShaderResources(m_TerrainSR);
 
     m_Queue->DrawIndexedInstanced(mesh.NumIndices);
 }
@@ -371,7 +447,9 @@ void TerrainRenderer::RenderDebugNormals(Terrain* terrain, Camera* camera) {
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
-    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
+    m_TerrainDebugNormalSR->SetShaderResource("TransformBuffer", m_TransformCBuffer);
+
+    m_Queue->SetShaderResources(m_TerrainDebugNormalSR);
 
     m_Queue->DrawIndexedInstanced(mesh.NumIndices);
 }
@@ -410,6 +488,22 @@ void TerrainRenderer::CreatePipelines() {
             .Size = fragmentSource.size()
         };
 
+        GraphicsShaderProgramDesc shaderProgramDesc = {
+            .VertexShader = vertexShader,
+            .FragmentShader = fragmentShader,
+        };
+
+        GraphicsShaderProgram* program = m_Device->CreateGraphicsShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                  { program->GetBindingByName("TransformBuffer") },
+                  { program->GetBindingByName("LightBuffer") },
+                  { program->GetBindingByName("Diffuse") },
+                  { program->GetBindingByName("Sampler") },
+            }
+        };
+
         VertexInputDesc inputDesc = {
             {
                 { "POSITION", ValueType::Float3 },
@@ -429,8 +523,8 @@ void TerrainRenderer::CreatePipelines() {
         };
 
         GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .FragmentShader = fragmentShader,
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc,
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
@@ -438,7 +532,11 @@ void TerrainRenderer::CreatePipelines() {
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
+
         m_TerrainPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_TerrainSR = m_TerrainPS->CreateShaderResources();
+
+        delete program;
     }
     {
         auto vertexSource = ShaderCompiler::CompileShader("Terrain/DebugNormal/DebugNormalV.slang");
@@ -457,6 +555,20 @@ void TerrainRenderer::CreatePipelines() {
             .Size = fragmentSource.size()
         };
 
+        GraphicsShaderProgramDesc shaderProgramDesc = {
+            .VertexShader = vertexShader,
+            .GeometryShader = geometryShader,
+            .FragmentShader = fragmentShader,
+        };
+
+        GraphicsShaderProgram* program = m_Device->CreateGraphicsShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                  { program->GetBindingByName("TransformBuffer") }
+            }
+        };
+
         VertexInputDesc inputDesc = {
             {
                 { "POSITION", ValueType::Float3 },
@@ -476,9 +588,8 @@ void TerrainRenderer::CreatePipelines() {
         };
 
         GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .GeometryShader = geometryShader,
-            .FragmentShader = fragmentShader,
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc,
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
@@ -486,7 +597,11 @@ void TerrainRenderer::CreatePipelines() {
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
+
         m_TerrainDebugNormalPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_TerrainDebugNormalSR = m_TerrainDebugNormalPS->CreateShaderResources();
+
+        delete program;
     }
 }
 
@@ -504,6 +619,8 @@ SkyboxRenderer::SkyboxRenderer(Device* device) {
 SkyboxRenderer::~SkyboxRenderer() {
     if (m_TransformCBuffer) delete m_TransformCBuffer;
     if (m_Sampler) delete m_Sampler;
+
+    if (m_SkyboxSR) delete m_SkyboxSR;
 
     if (m_SkyboxPS) delete m_SkyboxPS;
 
@@ -526,9 +643,11 @@ void SkyboxRenderer::RenderToColorBuffer(TextureView* skybox, Camera* camera) {
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(transform));
 
-    m_Queue->SetConstantBuffer("TransformBuffer", m_TransformCBuffer);
-    m_Queue->SetTexture("Skybox", skybox);
-    m_Queue->SetSampler("Sampler", m_Sampler);
+    m_SkyboxSR->SetShaderResource("TransformBuffer", m_TransformCBuffer);
+    m_SkyboxSR->SetShaderResource("Skybox", skybox);
+    m_SkyboxSR->SetShaderResource("Sampler", m_Sampler);
+
+    m_Queue->SetShaderResources(m_SkyboxSR);
 
     m_Queue->DrawIndexedInstanced(m_Cube.NumIndices);
 }
@@ -560,6 +679,21 @@ void SkyboxRenderer::CreatePipelines() {
             .Size = fragmentSource.size()
         };
 
+        GraphicsShaderProgramDesc shaderProgramDesc = {
+            .VertexShader = vertexShader,
+            .FragmentShader = fragmentShader,
+        };
+
+        GraphicsShaderProgram* program = m_Device->CreateGraphicsShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                { program->GetBindingByName("TransformBuffer") },
+                { program->GetBindingByName("Skybox") },
+                { program->GetBindingByName("Sampler") }
+            }
+        };
+
         VertexInputDesc inputDesc = {
             {
                 { "POSITION", ValueType::Float3 },
@@ -578,8 +712,8 @@ void SkyboxRenderer::CreatePipelines() {
         };
 
         GraphicsPipelineDesc pipelineDesc = {
-            .VertexShader = vertexShader,
-            .FragmentShader = fragmentShader,
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc,
             .VertexInput = inputDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
@@ -587,7 +721,11 @@ void SkyboxRenderer::CreatePipelines() {
             .DepthStencilFormat = TextureFormat::D32_FLOAT,
             .PrimitiveTopology = Topology::TriangleList
         };
+
         m_SkyboxPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_SkyboxSR = m_SkyboxPS->CreateShaderResources();
+
+        delete program;
     }
 }
 
@@ -699,6 +837,8 @@ PostEffectRenderer::PostEffectRenderer(Device* device) {
 PostEffectRenderer::~PostEffectRenderer() {
     if (m_ExposureCBuffer) delete m_ExposureCBuffer;
 
+    if (m_PostEffectSR) delete m_PostEffectSR;
+
     if (m_PostEffectPS) delete m_PostEffectPS;
 }
 
@@ -709,9 +849,11 @@ void PostEffectRenderer::RenderToCompositeBuffer(Texture* colorbuffer, Texture* 
     void* exposureCBufferPtr = m_ExposureCBuffer->Map();
     memcpy(exposureCBufferPtr, &exposure, sizeof(float));
 
-    m_Queue->SetConstantBuffer("ExposureBuffer", m_ExposureCBuffer, false);
-    m_Queue->SetTexture("Color", colorbuffer->GetSRV(), false);
-    m_Queue->SetTexture("Composite", compositebuffer->GetUAV(), false);
+    m_PostEffectSR->SetShaderResource("ExposureBuffer", m_ExposureCBuffer);
+    m_PostEffectSR->SetShaderResource("Color", colorbuffer->GetSRV());
+    m_PostEffectSR->SetShaderResource("Composite", compositebuffer->GetUAV());
+
+    m_Queue->SetShaderResources(m_PostEffectSR, false);
 
     m_Queue->Dispatch(colorbuffer->GetDesc().Width, colorbuffer->GetDesc().Height, 1);
 }
@@ -733,13 +875,32 @@ void PostEffectRenderer::CreatePipelines() {
             .Size = computeSource.size()
         };
 
+        ComputeShaderProgramDesc shaderProgramDesc = {
+            .ComputeShader = computeShader
+        };
+
+        ComputeShaderProgram* program = m_Device->CreateComputeShaderProgram(shaderProgramDesc);
+
+        PipelineLayoutDesc pipelineLayoutDesc = {
+            .Bindings = {
+                { program->GetBindingByName("ExposureBuffer") },
+                { program->GetBindingByName("Color") },
+                { program->GetBindingByName("Composite") }
+            }
+        };
+
         BlendDesc blendDesc = {
             .ColorAttachments = { {} }
         };
 
         ComputePipelineDesc pipelineDesc = {
-            .ComputeShader = computeShader
+            .ShaderProgram = program,
+            .PipelineLayout = pipelineLayoutDesc
         };
+
         m_PostEffectPS = m_Device->CreateComputePipelineState(pipelineDesc);
+        m_PostEffectSR = m_PostEffectPS->CreateShaderResources();
+
+        delete program;
     }
 }

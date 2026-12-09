@@ -49,9 +49,7 @@ public:
     virtual void SetVertexBuffer(Buffer* buffer) = 0;
     virtual void SetIndexBuffer(Buffer* buffer) = 0;
 
-    virtual void SetConstantBuffer(std::string name, Buffer* buffer, bool graphics = true) = 0;
-    virtual void SetTexture(std::string name, TextureView* textureView, bool graphics = true) = 0;
-    virtual void SetSampler(std::string name, Sampler* sampler, bool graphics = true) = 0;
+    virtual void SetShaderResources(ShaderResources* shaderResources, bool graphics = true) = 0;
 
     virtual void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount = 1,
         uint32_t startVertex = 0, uint32_t startInstance = 0) = 0;

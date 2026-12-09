@@ -45,6 +45,14 @@ Swapchain* VulkanDevice::CreateSwapchain(SwapchainDesc desc) {
     return new VulkanSwapchain(desc, m_Queue, this);
 }
 
+GraphicsShaderProgram* VulkanDevice::CreateGraphicsShaderProgram(GraphicsShaderProgramDesc desc) {
+    return new VulkanGraphicsShaderProgram(desc, this);
+}
+
+ComputeShaderProgram* VulkanDevice::CreateComputeShaderProgram(ComputeShaderProgramDesc desc) {
+    return new VulkanComputeShaderProgram(desc, this);
+}
+
 GraphicsPipelineState* VulkanDevice::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
     return new VulkanGraphicsPipelineState(desc, this);
 }

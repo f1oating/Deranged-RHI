@@ -59,61 +59,45 @@ DescriptorManager::~DescriptorManager() {
     m_DescriptorPool.reset();
 }
 
-void DescriptorManager::SetDescriptorState(DescriptorState descriptorState) {
-    m_DescriptorState = descriptorState;
-}
-
-void DescriptorManager::WriteBufferInfo(uint32_t set, uint32_t binding, VkDescriptorBufferInfo bufferInfo) {
-    m_DescriptorState.Sets[set].Descriptors[binding].BufferInfo = bufferInfo;
-}
-
-void DescriptorManager::WriteImageInfo(uint32_t set, uint32_t binding, VkDescriptorImageInfo imageInfo) {
-    m_DescriptorState.Sets[set].Descriptors[binding].ImageInfo = imageInfo;
-}
-
-void DescriptorManager::WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineBindPoint bind, VkPipelineLayout layout, uint64_t frame) {
+void DescriptorManager::WriteAndBind(VkCommandBuffer commandBuffer, VkPipelineBindPoint bind, VkPipelineLayout layout,
+        std::unordered_map<uint32_t, VkDescriptorSetLayout> descriptorSetLayouts,
+        std::unordered_map<std::string, Descriptor> state, uint64_t frame) {
     std::vector<VkDescriptorSet> descriptorSets;
-    for (int i = 0; i < 8; i++) {
-        if (m_DescriptorState.SetIndices & (1 << i)) {
-            m_DescriptorState.Sets[i].Set = m_DescriptorPool->Allocate(m_DescriptorState.Sets[i].Layout);
-            descriptorSets.push_back(m_DescriptorState.Sets[i].Set);
-        }
+    std::unordered_map<uint32_t, VkDescriptorSet> mapDescriptorSets;
+    for (auto [set, layout] : descriptorSetLayouts) {
+        VkDescriptorSet vkDescriptorSet = m_DescriptorPool->Allocate(layout);
+        descriptorSets.push_back(vkDescriptorSet);
+        mapDescriptorSets[set] = vkDescriptorSet;
     }
 
     std::vector<VkWriteDescriptorSet> writes;
 
-    for (int i = 0; i < 8; i++) {
-        if (!(m_DescriptorState.SetIndices & (1 << i))) continue;
+    for (auto& [name, descriptor] : state) {
+        VkWriteDescriptorSet writeDescriptorSet{};
+        writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writeDescriptorSet.descriptorCount = 1;
+        writeDescriptorSet.dstBinding = descriptor.Binding;
+        writeDescriptorSet.dstSet = mapDescriptorSets[descriptor.Set];
+        writeDescriptorSet.dstArrayElement = 0;
+        writeDescriptorSet.descriptorType = descriptor.Type;
 
-        for (int j = 0; j < 32; j++) {
-            if (!(m_DescriptorState.Sets[i].DescriptorIndices & (1 << j))) continue;
-
-            VkWriteDescriptorSet writeDescriptorSet{};
-            writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writeDescriptorSet.descriptorCount = 1;
-            writeDescriptorSet.dstBinding = j;
-            writeDescriptorSet.dstSet = m_DescriptorState.Sets[i].Set;
-            writeDescriptorSet.dstArrayElement = 0;
-            writeDescriptorSet.descriptorType = m_DescriptorState.Sets[i].Descriptors[j].Type;
-
-            if (m_DescriptorState.Sets[i].Descriptors[j].Type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {
-                writeDescriptorSet.pBufferInfo = &m_DescriptorState.Sets[i].Descriptors[j].BufferInfo;
-            }
-
-            if (m_DescriptorState.Sets[i].Descriptors[j].Type == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE) {
-                writeDescriptorSet.pImageInfo = &m_DescriptorState.Sets[i].Descriptors[j].ImageInfo;
-            }
-
-            if (m_DescriptorState.Sets[i].Descriptors[j].Type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) {
-                writeDescriptorSet.pImageInfo = &m_DescriptorState.Sets[i].Descriptors[j].ImageInfo;
-            }
-
-            if (m_DescriptorState.Sets[i].Descriptors[j].Type == VK_DESCRIPTOR_TYPE_SAMPLER) {
-                writeDescriptorSet.pImageInfo = &m_DescriptorState.Sets[i].Descriptors[j].ImageInfo;
-            }
-
-            writes.push_back(writeDescriptorSet);
+        if (descriptor.Type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {
+            writeDescriptorSet.pBufferInfo = &descriptor.BufferInfo;
         }
+
+        if (descriptor.Type == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE) {
+            writeDescriptorSet.pImageInfo = &descriptor.ImageInfo;
+        }
+
+        if (descriptor.Type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) {
+            writeDescriptorSet.pImageInfo = &descriptor.ImageInfo;
+        }
+
+        if (descriptor.Type == VK_DESCRIPTOR_TYPE_SAMPLER) {
+            writeDescriptorSet.pImageInfo = &descriptor.ImageInfo;
+        }
+
+        writes.push_back(writeDescriptorSet);
     }
 
     vkUpdateDescriptorSets(m_Device, writes.size(), writes.data(), 0, nullptr);

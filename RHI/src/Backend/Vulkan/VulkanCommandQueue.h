@@ -42,9 +42,7 @@ public:
     void SetVertexBuffer(Buffer* buffer) override;
     void SetIndexBuffer(Buffer* buffer) override;
 
-    void SetConstantBuffer(std::string name, Buffer* buffer, bool graphics = true) override;
-    void SetTexture(std::string name, TextureView* textureView, bool graphics = true) override;
-    void SetSampler(std::string name, Sampler* sampler, bool graphics = true) override;
+    void SetShaderResources(ShaderResources* shaderResources, bool graphics = true) override;
 
     void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount,
         uint32_t startVertex, uint32_t startInstance) override;
@@ -100,8 +98,12 @@ private:
     std::vector<VkSemaphore> m_SignalSemaphores;
     std::vector<uint64_t> m_SignalSemaphoresValues;
 
-    std::unique_ptr<DescriptorManager> m_GraphicsDescriptorManager = nullptr;
-    std::unique_ptr<DescriptorManager> m_ComputeDescriptorManager = nullptr;
+    std::unique_ptr<DescriptorManager> m_DescriptorManager = nullptr;
+
+    VulkanShaderResources* m_GraphicsShaderResources = nullptr;
+    bool m_GraphicsShaderResourcesBound = false;
+    VulkanShaderResources* m_ComputeShaderResources = nullptr;
+    bool m_ComputeShaderResourcesBound = false;
 
     VulkanGraphicsPipelineState* m_GraphicsPipeline = nullptr;
     bool m_GraphicsPipelineBound = false;
