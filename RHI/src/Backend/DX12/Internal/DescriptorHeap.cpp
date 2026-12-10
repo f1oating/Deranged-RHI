@@ -131,30 +131,15 @@ DescriptorsStateManager::~DescriptorsStateManager() {
     m_Heap.reset();
 }
 
-void DescriptorsStateManager::SetState(DescriptorState descriptorState) {
-    m_DescriptorsState = descriptorState;
-}
+std::pair<DescriptorHeapAllocation, DescriptorHeapAllocation> DescriptorsStateManager::WriteAndAllocate(
+    DescriptorState descriptorState, uint64_t frame) {
+    DescriptorHeapAllocation allocation = m_Heap->Allocate(descriptorState.NumRes);
+    DescriptorHeapAllocation samplerAllocation = m_SamplerHeap->Allocate(descriptorState.NumSamplers);
 
-void DescriptorsStateManager::SetCBV(std::string name, D3D12_CONSTANT_BUFFER_VIEW_DESC cbvViewDesc) {
-    m_DescriptorsState.State.at(name).CBVDesc = cbvViewDesc;
-}
-
-void DescriptorsStateManager::SetSRV(std::string name, DescriptorHeapAllocation allocation) {
-    m_DescriptorsState.State.at(name).Allocation = allocation;
-}
-
-void DescriptorsStateManager::SetSampler(std::string name, DescriptorHeapAllocation allocation) {
-    m_DescriptorsState.State.at(name).Allocation = allocation;
-}
-
-std::pair<DescriptorHeapAllocation, DescriptorHeapAllocation> DescriptorsStateManager::WriteAndAllocate(uint64_t frame) {
-    DescriptorHeapAllocation allocation = m_Heap->Allocate(m_DescriptorsState.NumRes);
-    DescriptorHeapAllocation samplerAllocation = m_SamplerHeap->Allocate(m_DescriptorsState.NumSamplers);
-
-    for (auto [key, descriptor] : m_DescriptorsState.State) {
+    for (auto [key, descriptor] : descriptorState.State) {
         if (descriptor.Type == DescriptorType::ConstantBuffer) {
             m_Device->CreateConstantBufferView(&descriptor.CBVDesc, allocation.GetCPUHandle(descriptor.Offset));
-        } else if (descriptor.Type == DescriptorType::ShaderResource) {
+        } else if (descriptor.Type == DescriptorType::ShaderResource || descriptor.Type == DescriptorType::UnorderedAccess) {
             m_Device->CopyDescriptorsSimple(1, allocation.GetCPUHandle(descriptor.Offset),
             descriptor.Allocation.GetCPUHandle(0), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         } else if (descriptor.Type == DescriptorType::Sampler) {
@@ -166,12 +151,6 @@ std::pair<DescriptorHeapAllocation, DescriptorHeapAllocation> DescriptorsStateMa
     m_Allocations.emplace_back(frame, allocation);
     m_SamplerAllocations.emplace_back(frame, samplerAllocation);
     return { allocation, samplerAllocation };
-}
-
-void DescriptorsStateManager::Clear() {
-    m_DescriptorsState.State.clear();
-    m_DescriptorsState.NumRes = 0;
-    m_DescriptorsState.NumSamplers = 0;
 }
 
 void DescriptorsStateManager::FreeFrames(uint64_t frame) {

@@ -11,26 +11,86 @@
 
 namespace dx {
 
-DX12GraphicsPipelineState::DX12GraphicsPipelineState(GraphicsPipelineDesc desc, DX12Device* device) {
-    m_Device = device;
-    m_Desc = desc;
-
-    CreateRootSignature();
-    CreatePipeline();
+DX12ShaderResourceBinding::DX12ShaderResourceBinding(DescriptorState descriptorState) {
+    m_DescriptorsState = descriptorState;
 }
 
-DX12GraphicsPipelineState::~DX12GraphicsPipelineState() {
-    if (m_RootSignature && m_PipelineState) {
-        m_Device->ReleaseResource(new PipelineStateReleaseResource(m_RootSignature, m_PipelineState));
+DX12ShaderResourceBinding::~DX12ShaderResourceBinding() {
+    
+}
+
+void DX12ShaderResourceBinding::Set(std::string name, Buffer* buffer) {
+    DX12Buffer* dxBuffer = static_cast<DX12Buffer*>(buffer);
+
+    m_DescriptorsState.State[name].CBVDesc = {
+        .BufferLocation = dxBuffer->GetDX12Resource()->GetGPUVirtualAddress() + dxBuffer->GetOffset(),
+        .SizeInBytes = (uint32_t)AlignUp((uint32_t)dxBuffer->GetDesc().Size, 256)
+    };
+}
+
+void DX12ShaderResourceBinding::Set(std::string name, TextureView* textureView) {
+    DX12TextureView* dxTextureView = static_cast<DX12TextureView*>(textureView);
+
+    m_DescriptorsState.State.at(name).Allocation = dxTextureView->GetAllocation();
+}
+
+void DX12ShaderResourceBinding::Set(std::string name, Sampler* sampler) {
+    DX12Sampler* dxSampler = static_cast<DX12Sampler*>(sampler);
+
+    m_DescriptorsState.State.at(name).Allocation = dxSampler->GetAllocation();
+}
+
+DX12PipelineState::DX12PipelineState(const GraphicsPipelineDesc& desc, DX12Device* device) {
+    m_Device = device;
+
+    if (desc.VertexShader.Data) {
+        ReflectShader(desc.VertexShader);
+    }
+    if (desc.GeometryShader.Data) {
+        ReflectShader(desc.GeometryShader);
+    }
+    if (desc.FragmentShader.Data) {
+        ReflectShader(desc.FragmentShader);
+    }
+
+    CreateRootSignature();
+    CreateGraphicsPipeline(desc);
+
+    m_Type = PipelineType::Graphics;
+    m_Topology = ToD3D12PrimitiveTopology(desc.PrimitiveTopology);
+}
+
+DX12PipelineState::DX12PipelineState(const ComputePipelineDesc& desc, DX12Device* device) {
+    m_Device = device;
+
+    if (desc.ComputeShader.Data) {
+        ReflectShader(desc.ComputeShader);
+    }
+
+    CreateRootSignature();
+    CreateComputePipeline(desc);
+
+    m_Type = PipelineType::Compute;
+}
+
+DX12PipelineState::~DX12PipelineState() {
+    if (m_RootSignature) {
+        m_Device->ReleaseResource(new RootSignatureReleaseResource(m_RootSignature));
+    }
+    if (m_PipelineState) {
+        m_Device->ReleaseResource(new PipelineStateReleaseResource(m_PipelineState));
     }
 }
 
-GraphicsPipelineDesc DX12GraphicsPipelineState::GetDesc() {
-    return m_Desc;
+ShaderResourceBinding* DX12PipelineState::CreateShaderResourceBinding() {
+    return new DX12ShaderResourceBinding(m_DescriptorsState);
 }
 
-void DX12GraphicsPipelineState::ReflexShader(Shader shader, std::vector<D3D12_DESCRIPTOR_RANGE>& descriptorRanges,
-        std::vector<D3D12_DESCRIPTOR_RANGE>& samplerDescriptorRanges, uint32_t& offset, uint32_t& samplerOffset) {
+PipelineType DX12PipelineState::GetPipelineType() {
+    return m_Type;
+}
+
+void DX12PipelineState::ReflectShader(const Shader& shader) {
     IDxcUtils* utils = nullptr;
     DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&utils));
 
@@ -56,26 +116,13 @@ void DX12GraphicsPipelineState::ReflexShader(Shader shader, std::vector<D3D12_DE
             .Binding = shaderInputBindDesc.BindPoint,
         };
 
-        D3D12_DESCRIPTOR_RANGE descriptorRange = {
-            .RangeType = ToD3D12DescriptorRangeType(shaderInputBindDesc.Type),
-            .NumDescriptors = shaderInputBindDesc.BindCount,
-            .BaseShaderRegister = shaderInputBindDesc.BindPoint,
-            .RegisterSpace = shaderInputBindDesc.Space,
-            .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-
         std::string name = shaderInputBindDesc.Name;
         if (!m_DescriptorsState.State.contains(name.substr(0, name.find('_')))) {
             if (descriptor.Type != DescriptorType::Sampler) {
-                descriptorRanges.push_back(descriptorRange);
-                descriptor.Offset = offset;
                 m_DescriptorsState.NumRes++;
-                offset++;
             } else {
-                samplerDescriptorRanges.push_back(descriptorRange);
-                descriptor.Offset = samplerOffset;
+                descriptor.Offset = m_DescriptorsState.NumSamplers;
                 m_DescriptorsState.NumSamplers++;
-                samplerOffset++;
             }
             m_DescriptorsState.State.emplace(name.substr(0, name.find('_')), descriptor);
         }
@@ -85,15 +132,29 @@ void DX12GraphicsPipelineState::ReflexShader(Shader shader, std::vector<D3D12_DE
     utils->Release();
 }
 
-void DX12GraphicsPipelineState::CreateRootSignature() {
+void DX12PipelineState::CreateRootSignature() {
     uint32_t offset = 0;
     uint32_t samplerOffset = 0;
     std::vector<D3D12_DESCRIPTOR_RANGE> descriptorRanges;
     std::vector<D3D12_DESCRIPTOR_RANGE> samplerDescriptorRanges;
 
-    if (m_Desc.VertexShader.Data) ReflexShader(m_Desc.VertexShader, descriptorRanges, samplerDescriptorRanges, offset, samplerOffset);
-    if (m_Desc.GeometryShader.Data) ReflexShader(m_Desc.GeometryShader, descriptorRanges, samplerDescriptorRanges, offset, samplerOffset);
-    if (m_Desc.FragmentShader.Data) ReflexShader(m_Desc.FragmentShader, descriptorRanges, samplerDescriptorRanges, offset, samplerOffset);
+    for (auto& [name, descriptor] : m_DescriptorsState.State) {
+        D3D12_DESCRIPTOR_RANGE descriptorRange = {
+            .RangeType = ToD3D12DescriptorRangeType(descriptor.Type),
+            .NumDescriptors = 1,
+            .BaseShaderRegister = descriptor.Binding,
+            .RegisterSpace = descriptor.Space,
+            .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
+        };
+
+        if (descriptor.Type != DescriptorType::Sampler) {
+            descriptor.Offset = offset++;
+            descriptorRanges.push_back(descriptorRange);
+        } else {
+            descriptor.Offset = samplerOffset++;
+            samplerDescriptorRanges.push_back(descriptorRange);
+        }
+    }
 
     std::vector<D3D12_ROOT_PARAMETER> rootParameters;
 
@@ -144,18 +205,18 @@ void DX12GraphicsPipelineState::CreateRootSignature() {
         serializedSignature->GetBufferSize(), IID_PPV_ARGS(&m_RootSignature));
 }
 
-void DX12GraphicsPipelineState::CreatePipeline() {
+void DX12PipelineState::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
     DXGI_SAMPLE_DESC sampleDesc = {
         .Count = 1,
         .Quality = 0
     };
 
     std::vector<D3D12_INPUT_ELEMENT_DESC> inputElements;
-    for (int i = 0; i < m_Desc.VertexInput.InputElements.size(); i++) {
+    for (int i = 0; i < desc.VertexInput.InputElements.size(); i++) {
         D3D12_INPUT_ELEMENT_DESC inputElement = {
-            .SemanticName = m_Desc.VertexInput.InputElements[i].Name.c_str(),
+            .SemanticName = desc.VertexInput.InputElements[i].Name.c_str(),
             .SemanticIndex = 0,
-            .Format = ToDXGIFormat(m_Desc.VertexInput.InputElements[i].Type),
+            .Format = ToDXGIFormat(desc.VertexInput.InputElements[i].Type),
             .InputSlot = 0,
             .AlignedByteOffset = D3D12_APPEND_ALIGNED_ELEMENT,
             .InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,
@@ -170,12 +231,12 @@ void DX12GraphicsPipelineState::CreatePipeline() {
     };
 
     D3D12_RASTERIZER_DESC rasterizerDesc = {
-        .FillMode = ToD3D12FillMode(m_Desc.Rasterization.Polygon),
-        .CullMode = ToD3D12CullMode(m_Desc.Rasterization.Cull),
-        .FrontCounterClockwise = m_Desc.Rasterization.Face == FrontFace::CW ? false : true,
-        .DepthBias = (int)m_Desc.Rasterization.DepthBiasConstant,
-        .DepthBiasClamp = m_Desc.Rasterization.DepthBiasClamp,
-        .SlopeScaledDepthBias = m_Desc.Rasterization.DepthBiasSlope,
+        .FillMode = ToD3D12FillMode(desc.Rasterization.Polygon),
+        .CullMode = ToD3D12CullMode(desc.Rasterization.Cull),
+        .FrontCounterClockwise = desc.Rasterization.Face == FrontFace::CW ? false : true,
+        .DepthBias = (int)desc.Rasterization.DepthBiasConstant,
+        .DepthBiasClamp = desc.Rasterization.DepthBiasClamp,
+        .SlopeScaledDepthBias = desc.Rasterization.DepthBiasSlope,
         .DepthClipEnable = true,
         .MultisampleEnable = false,
         .AntialiasedLineEnable = false,
@@ -188,205 +249,75 @@ void DX12GraphicsPipelineState::CreatePipeline() {
         .IndependentBlendEnable = false
     };
 
-    for (int i = 0; i < m_Desc.Blend.ColorAttachments.size(); i++) {
+    for (int i = 0; i < desc.Blend.ColorAttachments.size(); i++) {
         D3D12_RENDER_TARGET_BLEND_DESC renderTargetBlendDesc = {
-            .BlendEnable = m_Desc.Blend.ColorAttachments[i].BlendEnable,
-            .LogicOpEnable = m_Desc.Blend.LogicOpEnable,
-            .SrcBlend = ToD3D12Blend(m_Desc.Blend.ColorAttachments[i].SrcColorBlend),
-            .DestBlend = ToD3D12Blend(m_Desc.Blend.ColorAttachments[i].DstColorBlend),
-            .BlendOp = ToD3D12BlendOp(m_Desc.Blend.ColorAttachments[i].ColorBlend),
-            .SrcBlendAlpha = ToD3D12Blend(m_Desc.Blend.ColorAttachments[i].SrcAlphaBlend),
-            .DestBlendAlpha = ToD3D12Blend(m_Desc.Blend.ColorAttachments[i].DstAlphaBlend),
-            .BlendOpAlpha = ToD3D12BlendOp(m_Desc.Blend.ColorAttachments[i].AlphaBlend),
-            .LogicOp = ToD3D12LogicOp(m_Desc.Blend.Logic),
-            .RenderTargetWriteMask = ToD3D12ColorWriteMask(m_Desc.Blend.ColorAttachments[i].ColorWriteMask)
+            .BlendEnable = desc.Blend.ColorAttachments[i].BlendEnable,
+            .LogicOpEnable = desc.Blend.LogicOpEnable,
+            .SrcBlend = ToD3D12Blend(desc.Blend.ColorAttachments[i].SrcColorBlend),
+            .DestBlend = ToD3D12Blend(desc.Blend.ColorAttachments[i].DstColorBlend),
+            .BlendOp = ToD3D12BlendOp(desc.Blend.ColorAttachments[i].ColorBlend),
+            .SrcBlendAlpha = ToD3D12Blend(desc.Blend.ColorAttachments[i].SrcAlphaBlend),
+            .DestBlendAlpha = ToD3D12Blend(desc.Blend.ColorAttachments[i].DstAlphaBlend),
+            .BlendOpAlpha = ToD3D12BlendOp(desc.Blend.ColorAttachments[i].AlphaBlend),
+            .LogicOp = ToD3D12LogicOp(desc.Blend.Logic),
+            .RenderTargetWriteMask = ToD3D12ColorWriteMask(desc.Blend.ColorAttachments[i].ColorWriteMask)
         };
 
         blendDesc.RenderTarget[i] = renderTargetBlendDesc;
     }
 
     D3D12_DEPTH_STENCILOP_DESC frontState = {
-        .StencilFailOp = ToD3D12StencilOp(m_Desc.DepthStencil.Front.Fail),
-        .StencilDepthFailOp = ToD3D12StencilOp(m_Desc.DepthStencil.Front.DepthFail),
-        .StencilPassOp = ToD3D12StencilOp(m_Desc.DepthStencil.Front.Pass),
-        .StencilFunc = ToD3D12ComparisonFunc(m_Desc.DepthStencil.Front.StencilFunc)
+        .StencilFailOp = ToD3D12StencilOp(desc.DepthStencil.Front.Fail),
+        .StencilDepthFailOp = ToD3D12StencilOp(desc.DepthStencil.Front.DepthFail),
+        .StencilPassOp = ToD3D12StencilOp(desc.DepthStencil.Front.Pass),
+        .StencilFunc = ToD3D12ComparisonFunc(desc.DepthStencil.Front.StencilFunc)
     };
 
     D3D12_DEPTH_STENCILOP_DESC backState = {
-        .StencilFailOp = ToD3D12StencilOp(m_Desc.DepthStencil.Back.Fail),
-        .StencilDepthFailOp = ToD3D12StencilOp(m_Desc.DepthStencil.Back.DepthFail),
-        .StencilPassOp = ToD3D12StencilOp(m_Desc.DepthStencil.Back.Pass),
-        .StencilFunc = ToD3D12ComparisonFunc(m_Desc.DepthStencil.Back.StencilFunc)
+        .StencilFailOp = ToD3D12StencilOp(desc.DepthStencil.Back.Fail),
+        .StencilDepthFailOp = ToD3D12StencilOp(desc.DepthStencil.Back.DepthFail),
+        .StencilPassOp = ToD3D12StencilOp(desc.DepthStencil.Back.Pass),
+        .StencilFunc = ToD3D12ComparisonFunc(desc.DepthStencil.Back.StencilFunc)
     };
 
     D3D12_DEPTH_STENCIL_DESC depthStencilDesc = {
-        .DepthEnable = m_Desc.DepthStencil.DepthEnable,
-        .DepthWriteMask = m_Desc.DepthStencil.DepthWriteEnable ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO,
-        .DepthFunc = ToD3D12ComparisonFunc(m_Desc.DepthStencil.DepthCompare),
-        .StencilEnable = m_Desc.DepthStencil.StencilEnable,
-        .StencilReadMask = m_Desc.DepthStencil.StencilReadMask,
-        .StencilWriteMask = m_Desc.DepthStencil.StencilWriteMask,
+        .DepthEnable = desc.DepthStencil.DepthEnable,
+        .DepthWriteMask = desc.DepthStencil.DepthWriteEnable ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO,
+        .DepthFunc = ToD3D12ComparisonFunc(desc.DepthStencil.DepthCompare),
+        .StencilEnable = desc.DepthStencil.StencilEnable,
+        .StencilReadMask = desc.DepthStencil.StencilReadMask,
+        .StencilWriteMask = desc.DepthStencil.StencilWriteMask,
         .FrontFace = frontState,
         .BackFace = backState
     };
 
     D3D12_GRAPHICS_PIPELINE_STATE_DESC graphicsPipelineStateDesc = {
         .pRootSignature = m_RootSignature,
-        .VS = { m_Desc.VertexShader.Data, m_Desc.VertexShader.Size },
-        .PS = { m_Desc.FragmentShader.Data, m_Desc.FragmentShader.Size },
-        .GS = { m_Desc.GeometryShader.Data, m_Desc.GeometryShader.Size },
+        .VS = { desc.VertexShader.Data, desc.VertexShader.Size },
+        .PS = { desc.FragmentShader.Data, desc.FragmentShader.Size },
+        .GS = { desc.GeometryShader.Data, desc.GeometryShader.Size },
         .BlendState = blendDesc,
         .SampleMask = 0xffffffff,
         .RasterizerState = rasterizerDesc,
         .DepthStencilState = depthStencilDesc,
         .InputLayout = inputLayoutDesc,
-        .PrimitiveTopologyType = ToD3D12PrimitiveTopologyType(m_Desc.PrimitiveTopology),
-        .NumRenderTargets = (uint32_t)m_Desc.ColorFormats.size(),
+        .PrimitiveTopologyType = ToD3D12PrimitiveTopologyType(desc.PrimitiveTopology),
+        .NumRenderTargets = (uint32_t)desc.ColorFormats.size(),
         .SampleDesc = sampleDesc
     };
 
-    for (int i = 0; i < m_Desc.ColorFormats.size(); i++) {
-        graphicsPipelineStateDesc.RTVFormats[0] = ToDXGIFormat(m_Desc.ColorFormats[i]);
+    for (int i = 0; i < desc.ColorFormats.size(); i++) {
+        graphicsPipelineStateDesc.RTVFormats[0] = ToDXGIFormat(desc.ColorFormats[i]);
     }
-    graphicsPipelineStateDesc.DSVFormat = ToDXGIFormat(m_Desc.DepthStencilFormat);
+    graphicsPipelineStateDesc.DSVFormat = ToDXGIFormat(desc.DepthStencilFormat);
 
     HRESULT hr = m_Device->GetDX12Device()->CreateGraphicsPipelineState(&graphicsPipelineStateDesc, IID_PPV_ARGS(&m_PipelineState));
 }
 
-DX12ComputePipelineState::DX12ComputePipelineState(ComputePipelineDesc desc, DX12Device* device) {
-    m_Device = device;
-    m_Desc = desc;
-
-    CreateRootSignature();
-    CreatePipeline();
-}
-
-DX12ComputePipelineState::~DX12ComputePipelineState() {
-    if (m_RootSignature && m_PipelineState) {
-        m_Device->ReleaseResource(new PipelineStateReleaseResource(m_RootSignature, m_PipelineState));
-    }
-}
-
-ComputePipelineDesc DX12ComputePipelineState::GetDesc() {
-    return m_Desc;
-}
-
-void DX12ComputePipelineState::ReflexShader(Shader shader, std::vector<D3D12_DESCRIPTOR_RANGE>& descriptorRanges,
-    std::vector<D3D12_DESCRIPTOR_RANGE>& samplerDescriptorRanges, uint32_t& offset, uint32_t& samplerOffset) {
-    IDxcUtils* utils = nullptr;
-    DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&utils));
-
-    DxcBuffer buffer = {
-        .Ptr = shader.Data,
-        .Size = shader.Size,
-        .Encoding = 0,
-    };
-
-    ID3D12ShaderReflection* shaderReflection = nullptr;
-    utils->CreateReflection(&buffer, IID_PPV_ARGS(&shaderReflection));
-
-    D3D12_SHADER_DESC desc{};
-    shaderReflection->GetDesc(&desc);
-
-    for (int i = 0; i < desc.BoundResources; i++) {
-        D3D12_SHADER_INPUT_BIND_DESC shaderInputBindDesc = {};
-        shaderReflection->GetResourceBindingDesc(i, &shaderInputBindDesc);
-
-        Descriptor descriptor = {
-            .Type = ToDescriptorType(shaderInputBindDesc.Type),
-            .Space = shaderInputBindDesc.Space,
-            .Binding = shaderInputBindDesc.BindPoint,
-        };
-
-        D3D12_DESCRIPTOR_RANGE descriptorRange = {
-            .RangeType = ToD3D12DescriptorRangeType(shaderInputBindDesc.Type),
-            .NumDescriptors = shaderInputBindDesc.BindCount,
-            .BaseShaderRegister = shaderInputBindDesc.BindPoint,
-            .RegisterSpace = shaderInputBindDesc.Space,
-            .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-
-        std::string name = shaderInputBindDesc.Name;
-        if (!m_DescriptorsState.State.contains(name.substr(0, name.find('_')))) {
-            if (descriptor.Type != DescriptorType::Sampler) {
-                descriptorRanges.push_back(descriptorRange);
-                descriptor.Offset = offset;
-                m_DescriptorsState.NumRes++;
-                offset++;
-            } else {
-                samplerDescriptorRanges.push_back(descriptorRange);
-                descriptor.Offset = samplerOffset;
-                m_DescriptorsState.NumSamplers++;
-                samplerOffset++;
-            }
-            m_DescriptorsState.State.emplace(name.substr(0, name.find('_')), descriptor);
-        }
-    }
-
-    shaderReflection->Release();
-    utils->Release();
-}
-
-void DX12ComputePipelineState::CreateRootSignature() {
-    uint32_t offset = 0;
-    uint32_t samplerOffset = 0;
-    std::vector<D3D12_DESCRIPTOR_RANGE> descriptorRanges;
-    std::vector<D3D12_DESCRIPTOR_RANGE> samplerDescriptorRanges;
-
-    if (m_Desc.ComputeShader.Data) ReflexShader(m_Desc.ComputeShader, descriptorRanges, samplerDescriptorRanges, offset, samplerOffset);
-
-    std::vector<D3D12_ROOT_PARAMETER> rootParameters;
-
-    if (HaveResources()) {
-        D3D12_ROOT_DESCRIPTOR_TABLE descriptorTable = {
-            .NumDescriptorRanges = (uint32_t)descriptorRanges.size(),
-            .pDescriptorRanges = descriptorRanges.data()
-        };
-
-        rootParameters.push_back({
-            .ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-            .DescriptorTable = descriptorTable,
-            .ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
-        });
-    }
-
-    if (HaveSamplers()) {
-        D3D12_ROOT_DESCRIPTOR_TABLE descriptorTable = {
-            .NumDescriptorRanges = (uint32_t)samplerDescriptorRanges.size(),
-            .pDescriptorRanges = samplerDescriptorRanges.data()
-        };
-
-        rootParameters.push_back({
-            .ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-            .DescriptorTable = descriptorTable,
-            .ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
-        });
-    }
-
-    D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {
-        .NumParameters = (uint32_t)rootParameters.size(),
-        .pParameters = rootParameters.data(),
-        .NumStaticSamplers = 0,
-        .pStaticSamplers = nullptr
-    };
-
-    ID3DBlob* serializedSignature = nullptr;
-    ID3DBlob* diagnosticBlob = nullptr;
-    HRESULT hr = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0,
-        &serializedSignature, &diagnosticBlob);
-    if (diagnosticBlob) {
-        printf("%s", (const char*)diagnosticBlob->GetBufferPointer());
-        diagnosticBlob->Release();
-    }
-
-    hr = m_Device->GetDX12Device()->CreateRootSignature(0, serializedSignature->GetBufferPointer(),
-        serializedSignature->GetBufferSize(), IID_PPV_ARGS(&m_RootSignature));
-}
-
-void DX12ComputePipelineState::CreatePipeline() {
+void DX12PipelineState::CreateComputePipeline(const ComputePipelineDesc& desc) {
     D3D12_COMPUTE_PIPELINE_STATE_DESC computePipelineStateDesc = {
         .pRootSignature = m_RootSignature,
-        .CS = { m_Desc.ComputeShader.Data, m_Desc.ComputeShader.Size }
+        .CS = { desc.ComputeShader.Data, desc.ComputeShader.Size }
     };
 
     HRESULT hr = m_Device->GetDX12Device()->CreateComputePipelineState(&computePipelineStateDesc, IID_PPV_ARGS(&m_PipelineState));

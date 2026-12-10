@@ -68,6 +68,8 @@ VulkanPipelineState::VulkanPipelineState(const GraphicsPipelineDesc& desc, Vulka
 
     CreatePipelineLayout();
     CreateGraphicsPipeline(desc);
+
+    m_Type = PipelineType::Graphics;
 }
 
 VulkanPipelineState::VulkanPipelineState(const ComputePipelineDesc& desc, VulkanDevice* device) {
@@ -79,6 +81,8 @@ VulkanPipelineState::VulkanPipelineState(const ComputePipelineDesc& desc, Vulkan
 
     CreatePipelineLayout();
     CreateComputePipeline(desc);
+
+    m_Type = PipelineType::Compute;
 }
 
 VulkanPipelineState::~VulkanPipelineState() {

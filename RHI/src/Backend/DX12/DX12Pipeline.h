@@ -8,7 +8,6 @@
 #include "Pipeline.h"
 #include <d3d12.h>
 #include "ReleaseManager.h"
-#include <unordered_map>
 #include <string>
 #include "Backend/DX12/DX12Resource.h"
 #include "Backend/DX12/Internal/DescriptorHeap.h"
@@ -17,79 +16,77 @@ namespace dx {
 
 class DX12Device;
 
-class DX12GraphicsPipelineState : public GraphicsPipelineState {
+class DX12ShaderResourceBinding : public ShaderResourceBinding {
 public:
-    DX12GraphicsPipelineState(GraphicsPipelineDesc desc, DX12Device* device);
-    ~DX12GraphicsPipelineState() override;
+    DX12ShaderResourceBinding(DescriptorState descriptorState);
+    ~DX12ShaderResourceBinding();
 
-    GraphicsPipelineDesc GetDesc() override;
+    void Set(std::string name, Buffer* buffer) override;
+    void Set(std::string name, TextureView* textureView) override;
+    void Set(std::string name, Sampler* sampler) override;
+
+    DescriptorState GetDescriptorState() { return m_DescriptorsState; }
+
+private:
+    DescriptorState m_DescriptorsState{};
+
+};
+
+class DX12PipelineState : public PipelineState {
+public:
+    DX12PipelineState(const GraphicsPipelineDesc& desc, DX12Device* device);
+    DX12PipelineState(const ComputePipelineDesc& desc, DX12Device* device);
+    ~DX12PipelineState() override;
+
+    ShaderResourceBinding* CreateShaderResourceBinding() override;
+
+    PipelineType GetPipelineType() override;
 
     bool HaveResources() const { return m_DescriptorsState.NumRes; }
     bool HaveSamplers() const { return m_DescriptorsState.NumSamplers; }
 
     ID3D12RootSignature* GetRootSignature() { return m_RootSignature; }
-    ID3D12PipelineState* GetPipelineState() { return m_PipelineState; };
+    ID3D12PipelineState* GetPipelineState() { return m_PipelineState; }
+    D3D12_PRIMITIVE_TOPOLOGY GetTopology() { return m_Topology; }
     DescriptorState GetDescriptorsState() { return m_DescriptorsState; }
 
 private:
-    void ReflexShader(Shader shader, std::vector<D3D12_DESCRIPTOR_RANGE>& descriptorRanges,
-        std::vector<D3D12_DESCRIPTOR_RANGE>& samplerDescriptorRanges, uint32_t& offset, uint32_t& samplerOffset);
+    void ReflectShader(const Shader& shader);
     void CreateRootSignature();
-    void CreatePipeline();
 
-private:
+    void CreateGraphicsPipeline(const GraphicsPipelineDesc& desc);
+    void CreateComputePipeline(const ComputePipelineDesc& desc);
+
     DX12Device* m_Device = nullptr;
-
-    GraphicsPipelineDesc m_Desc;
 
     ID3D12RootSignature* m_RootSignature = nullptr;
     ID3D12PipelineState* m_PipelineState = nullptr;
 
     DescriptorState m_DescriptorsState;
 
-};
-
-class DX12ComputePipelineState : public ComputePipelineState {
-public:
-    DX12ComputePipelineState(ComputePipelineDesc desc, DX12Device* device);
-    ~DX12ComputePipelineState() override;
-
-    ComputePipelineDesc GetDesc() override;
-
-    bool HaveResources() const { return m_DescriptorsState.NumRes; }
-    bool HaveSamplers() const { return m_DescriptorsState.NumSamplers; }
-
-    ID3D12RootSignature* GetRootSignature() { return m_RootSignature; }
-    ID3D12PipelineState* GetPipelineState() { return m_PipelineState; };
-    DescriptorState GetDescriptorsState() { return m_DescriptorsState; }
-
-private:
-    void ReflexShader(Shader shader, std::vector<D3D12_DESCRIPTOR_RANGE>& descriptorRanges,
-        std::vector<D3D12_DESCRIPTOR_RANGE>& samplerDescriptorRanges, uint32_t& offset, uint32_t& samplerOffset);
-    void CreateRootSignature();
-    void CreatePipeline();
-
-private:
-    DX12Device* m_Device = nullptr;
-
-    ComputePipelineDesc m_Desc;
-
-    ID3D12RootSignature* m_RootSignature = nullptr;
-    ID3D12PipelineState* m_PipelineState = nullptr;
-
-    DescriptorState m_DescriptorsState;
+    PipelineType m_Type = PipelineType::Graphics;
+    D3D12_PRIMITIVE_TOPOLOGY m_Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 
 };
 
-struct PipelineStateReleaseResource : ReleaseResourceBase {
+struct RootSignatureReleaseResource : ReleaseResourceBase {
     ID3D12RootSignature* RootSignature;
-    ID3D12PipelineState* PipelineState;
 
-    PipelineStateReleaseResource(ID3D12RootSignature* rootSignature, ID3D12PipelineState* pipelineState)
-        : RootSignature(rootSignature), PipelineState(pipelineState) {}
+    RootSignatureReleaseResource(ID3D12RootSignature* rootSignature)
+        : RootSignature(rootSignature) {}
 
     void Destroy() override {
         RootSignature->Release();
+    }
+};
+
+struct PipelineStateReleaseResource : ReleaseResourceBase {
+    ID3D12PipelineState* PipelineState;
+
+    PipelineStateReleaseResource(ID3D12PipelineState* pipelineState)
+        : PipelineState(pipelineState) {}
+
+    void Destroy() override {
         PipelineState->Release();
     }
 };
@@ -298,15 +295,15 @@ inline D3D12_STENCIL_OP ToD3D12StencilOp(StencilOp op) {
     }
 }
 
-inline D3D12_DESCRIPTOR_RANGE_TYPE ToD3D12DescriptorRangeType(D3D_SHADER_INPUT_TYPE type) {
+inline D3D12_DESCRIPTOR_RANGE_TYPE ToD3D12DescriptorRangeType(DescriptorType type) {
     switch (type) {
-        case D3D_SIT_CBUFFER:
+        case DescriptorType::ConstantBuffer:
             return D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
-        case D3D_SIT_TEXTURE:
+        case DescriptorType::ShaderResource:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        case D3D_SIT_UAV_RWTYPED:
+        case DescriptorType::UnorderedAccess:
             return D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-        case D3D_SIT_SAMPLER:
+        case DescriptorType::Sampler:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
         default:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -319,6 +316,8 @@ inline DescriptorType ToDescriptorType(D3D_SHADER_INPUT_TYPE type) {
             return DescriptorType::ConstantBuffer;
         case D3D_SIT_TEXTURE:
             return DescriptorType::ShaderResource;
+        case D3D_SIT_UAV_RWTYPED:
+            return DescriptorType::UnorderedAccess;
         case D3D_SIT_SAMPLER:
             return DescriptorType::Sampler;
         default:

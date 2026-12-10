@@ -26,8 +26,8 @@ public:
     void Wait(Fence* fence, uint64_t value) override;
     void Signal(Fence* fence, uint64_t value) override;
 
-    void SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) override;
-    void SetComputePipelineState(ComputePipelineState* computePipelineState) override;
+    void SetGraphicsPipelineState(PipelineState* graphicsPipelineState) override;
+    void SetComputePipelineState(PipelineState* computePipelineState) override;
 
     void SetViewport(Viewport viewport) override;
     void SetScissor(Scissor scissor) override;
@@ -41,9 +41,7 @@ public:
     void SetVertexBuffer(Buffer* buffer) override;
     void SetIndexBuffer(Buffer* buffer) override;
 
-    void SetConstantBuffer(std::string name, Buffer* buffer, bool graphics = true) override;
-    void SetTexture(std::string name, TextureView* textureView, bool graphics = true) override;
-    void SetSampler(std::string name, Sampler* sampler, bool graphics = true) override;
+    void SetShaderResources(ShaderResourceBinding* shaderResources, bool graphics) override;
 
     void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount = 1,
         uint32_t startVertex = 0, uint32_t startInstance = 0) override;
@@ -95,7 +93,12 @@ private:
     std::unique_ptr<DescriptorsStateManager> m_ComputeDescriptorsStateManager = nullptr;
     bool m_ComputeDescriptorHeapsBound = false;
 
-    DX12GraphicsPipelineState* m_GraphicsPipeline = nullptr;
+    DX12ShaderResourceBinding* m_GraphicsShaderResources = nullptr;
+    bool m_GraphicsShaderResourcesBound = false;
+    DX12ShaderResourceBinding* m_ComputeShaderResources = nullptr;
+    bool m_ComputeShaderResourcesBound = false;
+
+    DX12PipelineState* m_GraphicsPipeline = nullptr;
     bool m_GraphicsPipelineBound = false;
     Viewport m_Viewport;
     bool m_ViewportBound = false;
@@ -106,7 +109,7 @@ private:
     DX12Buffer* m_IndexBuffer = nullptr;
     bool m_IndexBufferBound = false;
 
-    DX12ComputePipelineState* m_ComputePipeline = nullptr;
+    DX12PipelineState* m_ComputePipeline = nullptr;
     bool m_ComputePipelineBound = false;
 
     std::vector<DX12TextureView*> m_RTVs;

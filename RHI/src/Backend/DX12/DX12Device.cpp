@@ -117,12 +117,12 @@ Swapchain* DX12Device::CreateSwapchain(SwapchainDesc desc) {
     return new DX12Swapchain(desc, this, m_CommandQueue);
 }
 
-GraphicsPipelineState* DX12Device::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
-    return new DX12GraphicsPipelineState(desc, this);
+PipelineState* DX12Device::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
+    return new DX12PipelineState(desc, this);
 }
 
-ComputePipelineState* DX12Device::CreateComputePipelineState(ComputePipelineDesc desc) {
-    return new DX12ComputePipelineState(desc, this);
+PipelineState* DX12Device::CreateComputePipelineState(ComputePipelineDesc desc) {
+    return new DX12PipelineState(desc, this);
 }
 
 Texture* DX12Device::CreateTexture(TextureDesc desc) {

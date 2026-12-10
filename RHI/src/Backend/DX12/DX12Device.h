@@ -23,8 +23,8 @@ public:
 
     CommandQueue* GetCommandQueue();
     Swapchain* CreateSwapchain(SwapchainDesc desc) override;
-    GraphicsPipelineState* CreateGraphicsPipelineState(GraphicsPipelineDesc desc) override;
-    ComputePipelineState* CreateComputePipelineState(ComputePipelineDesc desc) override;
+    PipelineState* CreateGraphicsPipelineState(GraphicsPipelineDesc desc) override;
+    PipelineState* CreateComputePipelineState(ComputePipelineDesc desc) override;
     Texture* CreateTexture(TextureDesc desc) override;
     TextureView* CreateTextureView(TextureViewDesc desc) override;
     Buffer* CreateBuffer(BufferDesc desc) override;

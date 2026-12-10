@@ -73,6 +73,7 @@ private:
 enum class DescriptorType {
     ConstantBuffer,
     ShaderResource,
+    UnorderedAccess,
     Sampler
 };
 
@@ -88,7 +89,7 @@ struct Descriptor {
 struct DescriptorState {
     uint32_t NumRes = 0;
     uint32_t NumSamplers = 0;
-    std::unordered_map<std::string, Descriptor> State;
+    std::map<std::string, Descriptor> State;
 };
 
 class DescriptorsStateManager {
@@ -100,15 +101,8 @@ public:
     DescriptorsStateManager(DescriptorsStateManager&& other) = delete;
     DescriptorsStateManager& operator=(DescriptorsStateManager&& other) = delete;
 
-    void SetState(DescriptorState descriptorState);
-
-    void SetCBV(std::string name, D3D12_CONSTANT_BUFFER_VIEW_DESC cbvViewDesc);
-    void SetSRV(std::string name, DescriptorHeapAllocation allocation);
-    void SetSampler(std::string name, DescriptorHeapAllocation allocation);
-
-    std::pair<DescriptorHeapAllocation, DescriptorHeapAllocation> WriteAndAllocate(uint64_t frame);
-
-    void Clear();
+    std::pair<DescriptorHeapAllocation, DescriptorHeapAllocation> WriteAndAllocate(
+        DescriptorState descriptorState, uint64_t frame);
 
     void FreeFrames(uint64_t frame);
 
@@ -122,8 +116,6 @@ private:
     std::unique_ptr<DescriptorHeap> m_SamplerHeap = nullptr;
     std::deque<std::pair<uint64_t, DescriptorHeapAllocation>> m_Allocations;
     std::deque<std::pair<uint64_t, DescriptorHeapAllocation>> m_SamplerAllocations;
-
-    DescriptorState m_DescriptorsState;
 
 };
 
