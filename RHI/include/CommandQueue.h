@@ -34,8 +34,8 @@ public:
     virtual void Wait(Fence* fence, uint64_t value) = 0;
     virtual void Signal(Fence* fence, uint64_t value) = 0;
 
-    virtual void SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) = 0;
-    virtual void SetComputePipelineState(ComputePipelineState* computePipelineState) = 0;
+    virtual void SetGraphicsPipelineState(PipelineState* graphicsPipelineState) = 0;
+    virtual void SetComputePipelineState(PipelineState* computePipelineState) = 0;
 
     virtual void SetViewport(Viewport viewport) = 0;
     virtual void SetScissor(Scissor scissor) = 0;
@@ -49,7 +49,7 @@ public:
     virtual void SetVertexBuffer(Buffer* buffer) = 0;
     virtual void SetIndexBuffer(Buffer* buffer) = 0;
 
-    virtual void SetShaderResources(ShaderResources* shaderResources, bool graphics = true) = 0;
+    virtual void SetShaderResources(ShaderResourceBinding* shaderResources, bool graphics = true) = 0;
 
     virtual void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount = 1,
         uint32_t startVertex = 0, uint32_t startInstance = 0) = 0;

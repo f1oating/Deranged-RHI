@@ -18,84 +18,15 @@ namespace vk {
 
 class VulkanDevice;
 
-struct VulkanShaderBinding : public ShaderBinding {
-    VulkanShaderBinding(std::string name, int set, int binding, VkDescriptorType type);
-    ~VulkanShaderBinding();
-
-    std::string GetName() { return m_Name; }
-    int GetSet() { return m_Set; }
-    int GetBinding() { return m_Binding; }
-    VkDescriptorType GetDescriptorType() { return m_Type; }
-
-private:
-    std::string m_Name;
-    int m_Set = -1;
-    int m_Binding = -1;
-    VkDescriptorType m_Type;
-
-};
-
-class VulkanGraphicsShaderProgram : public GraphicsShaderProgram {
+class VulkanShaderResourceBinding : public ShaderResourceBinding {
 public:
-    VulkanGraphicsShaderProgram(GraphicsShaderProgramDesc desc, VulkanDevice* device);
-    ~VulkanGraphicsShaderProgram();
-
-    ShaderBinding* GetBindingByName(std::string name) override;
-
-    bool HasVertexShader() { return m_VertexShader; };
-    bool HasGeometryShader() { return m_GeometryShader; };
-    bool HasFragmentShader() { return m_FragmentShader; };
-
-    VkShaderModule GetVertexShader() { return m_VertexShader; }
-    VkShaderModule GetGeometryShader() { return m_GeometryShader; }
-    VkShaderModule GetFragmentShader() { return m_FragmentShader; }
-
-private:
-    void CreateShaderModule(Shader desc, VkShaderModule* module);
-    void ReflectShader(Shader desc);
-
-private:
-    VulkanDevice* m_Device = nullptr;
-
-    VkShaderModule m_VertexShader = nullptr;
-    VkShaderModule m_GeometryShader = nullptr;
-    VkShaderModule m_FragmentShader = nullptr;
-
-    std::unordered_map<std::string, VulkanShaderBinding*> m_Bindings;
-
-};
-
-class VulkanComputeShaderProgram : public ComputeShaderProgram {
-public:
-    VulkanComputeShaderProgram(ComputeShaderProgramDesc desc, VulkanDevice* device);
-    ~VulkanComputeShaderProgram();
-
-    ShaderBinding* GetBindingByName(std::string name) override;
-
-    VkShaderModule GetComputeShader() { return m_ComputeShader; }
-
-private:
-    void CreateShaderModule(Shader desc, VkShaderModule* module);
-    void ReflectShader(Shader desc);
-
-private:
-    VulkanDevice* m_Device = nullptr;
-
-    VkShaderModule m_ComputeShader = nullptr;
-
-    std::unordered_map<std::string, VulkanShaderBinding*> m_Bindings;
-
-};
-
-class VulkanShaderResources : public ShaderResources {
-public:
-    VulkanShaderResources(std::unordered_map<uint32_t, VkDescriptorSetLayout>,
+    VulkanShaderResourceBinding(std::unordered_map<uint32_t, VkDescriptorSetLayout>,
         std::unordered_map<std::string, Descriptor> state);
-    ~VulkanShaderResources();
+    ~VulkanShaderResourceBinding();
 
-    void SetShaderResource(std::string name, Buffer* buffer) override;
-    void SetShaderResource(std::string name, TextureView* textureView) override;
-    void SetShaderResource(std::string name, Sampler* sampler) override;
+    void Set(std::string name, Buffer* buffer) override;
+    void Set(std::string name, TextureView* textureView) override;
+    void Set(std::string name, Sampler* sampler) override;
 
     std::unordered_map<uint32_t, VkDescriptorSetLayout> GetDescriptorSetLayouts() { return m_DescriptorSetLayouts; }
     std::unordered_map<std::string, Descriptor> GetDescriptorState() { return m_DescriptorState; }
@@ -106,74 +37,60 @@ private:
 
 };
 
-class VulkanGraphicsPipelineState : public GraphicsPipelineState {
+class VulkanPipelineState : public PipelineState {
 public:
-    VulkanGraphicsPipelineState(GraphicsPipelineDesc desc, VulkanDevice* device);
-    ~VulkanGraphicsPipelineState() override;
+    VulkanPipelineState(const GraphicsPipelineDesc& desc, VulkanDevice* device);
+    VulkanPipelineState(const ComputePipelineDesc& desc, VulkanDevice* device);
+    ~VulkanPipelineState();
 
-    ShaderResources* CreateShaderResources() override;
+    ShaderResourceBinding* CreateShaderResourceBinding() override;
 
-    GraphicsPipelineDesc GetDesc() override;
+    PipelineType GetPipelineType() override;
 
     VkPipeline GetVkPipeline() const { return m_Pipeline; }
     VkPipelineLayout GetVkLayout() const { return m_Layout; }
     VkDescriptorSetLayout GetVkDescriptorSetLayout() { return m_DescriptorSetLayouts[0]; }
 
 private:
+    void ReflectShader(const Shader& shader);
     void CreatePipelineLayout();
-    void CreatePipeline();
 
-private:
+    void CreateGraphicsPipeline(const GraphicsPipelineDesc& desc);
+    void CreateComputePipeline(const ComputePipelineDesc& desc);
+
     VulkanDevice* m_Device = nullptr;
-    GraphicsPipelineDesc m_Desc;
 
-    VkPipelineLayout m_Layout = nullptr;
     VkPipeline m_Pipeline = nullptr;
+    VkPipelineLayout m_Layout = nullptr;
 
     std::unordered_map<uint32_t, VkDescriptorSetLayout> m_DescriptorSetLayouts;
     std::unordered_map<std::string, Descriptor> m_DescriptorState;
 
-};
-
-class VulkanComputePipelineState : public ComputePipelineState {
-public:
-    VulkanComputePipelineState(ComputePipelineDesc desc, VulkanDevice* device);
-    ~VulkanComputePipelineState() override;
-
-    ShaderResources* CreateShaderResources() override;
-
-    ComputePipelineDesc GetDesc() override;
-
-    VkPipeline GetVkPipeline() const { return m_Pipeline; }
-    VkPipelineLayout GetVkLayout() const { return m_Layout; }
-    VkDescriptorSetLayout GetVkDescriptorSetLayout() { return m_DescriptorSetLayouts[0]; }
-
-private:
-    void CreatePipelineLayout();
-    void CreatePipeline();
-
-private:
-    VulkanDevice* m_Device = nullptr;
-    ComputePipelineDesc m_Desc;
-
-    VkPipelineLayout m_Layout = nullptr;
-    VkPipeline m_Pipeline = nullptr;
-
-    std::unordered_map<uint32_t, VkDescriptorSetLayout> m_DescriptorSetLayouts;
-    std::unordered_map<std::string, Descriptor> m_DescriptorState;
+    PipelineType m_Type = PipelineType::Graphics;
 
 };
 
-struct PipelineStateReleaseResource : ReleaseResourceBase {
+struct PipelineLayoutReleaseResource : ReleaseResourceBase {
     VkDevice Device;
     VkPipelineLayout Layout;
-    VkPipeline Pipeline;
 
-    PipelineStateReleaseResource(VkDevice device, VkPipelineLayout layout, VkPipeline pipeline)
-        : Device(device), Layout(layout), Pipeline(pipeline) {}
+    PipelineLayoutReleaseResource(VkDevice device, VkPipelineLayout layout)
+        : Device(device), Layout(layout) {}
 
     void Destroy() override {
         vkDestroyPipelineLayout(Device, Layout, nullptr);
+    }
+
+};
+
+struct PipelineReleaseResource : ReleaseResourceBase {
+    VkDevice Device;
+    VkPipeline Pipeline;
+
+    PipelineReleaseResource(VkDevice device, VkPipeline pipeline)
+        : Device(device), Pipeline(pipeline) {}
+
+    void Destroy() override {
         vkDestroyPipeline(Device, Pipeline, nullptr);
     }
 

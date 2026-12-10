@@ -45,20 +45,12 @@ Swapchain* VulkanDevice::CreateSwapchain(SwapchainDesc desc) {
     return new VulkanSwapchain(desc, m_Queue, this);
 }
 
-GraphicsShaderProgram* VulkanDevice::CreateGraphicsShaderProgram(GraphicsShaderProgramDesc desc) {
-    return new VulkanGraphicsShaderProgram(desc, this);
+PipelineState* VulkanDevice::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
+    return new VulkanPipelineState(desc, this);
 }
 
-ComputeShaderProgram* VulkanDevice::CreateComputeShaderProgram(ComputeShaderProgramDesc desc) {
-    return new VulkanComputeShaderProgram(desc, this);
-}
-
-GraphicsPipelineState* VulkanDevice::CreateGraphicsPipelineState(GraphicsPipelineDesc desc) {
-    return new VulkanGraphicsPipelineState(desc, this);
-}
-
-ComputePipelineState* VulkanDevice::CreateComputePipelineState(ComputePipelineDesc desc) {
-    return new VulkanComputePipelineState(desc, this);
+PipelineState* VulkanDevice::CreateComputePipelineState(ComputePipelineDesc desc) {
+    return new VulkanPipelineState(desc, this);
 }
 
 Texture* VulkanDevice::CreateTexture(TextureDesc desc) {

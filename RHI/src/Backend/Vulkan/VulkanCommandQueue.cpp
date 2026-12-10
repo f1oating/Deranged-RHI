@@ -39,15 +39,15 @@ void VulkanCommandQueue::Signal(Fence* fence, uint64_t value) {
     AddSignalSemaphore(vulkanFence->GetVkSemaphore(), value);
 }
 
-void VulkanCommandQueue::SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) {
-    VulkanGraphicsPipelineState* vkGraphicsPipelineState = static_cast<VulkanGraphicsPipelineState*>(graphicsPipelineState);
+void VulkanCommandQueue::SetGraphicsPipelineState(PipelineState* graphicsPipelineState) {
+    VulkanPipelineState* vkGraphicsPipelineState = static_cast<VulkanPipelineState*>(graphicsPipelineState);
 
     m_GraphicsPipeline = vkGraphicsPipelineState;
     m_GraphicsPipelineBound = false;
 }
 
-void VulkanCommandQueue::SetComputePipelineState(ComputePipelineState* computePipelineState) {
-    VulkanComputePipelineState* vkComputePipelineState = static_cast<VulkanComputePipelineState*>(computePipelineState);
+void VulkanCommandQueue::SetComputePipelineState(PipelineState* computePipelineState) {
+    VulkanPipelineState* vkComputePipelineState = static_cast<VulkanPipelineState*>(computePipelineState);
 
     m_ComputePipeline = vkComputePipelineState;
     m_ComputePipelineBound = false;
@@ -102,8 +102,8 @@ void VulkanCommandQueue::SetIndexBuffer(Buffer* buffer) {
     m_IndexBufferBound = false;
 }
 
-void VulkanCommandQueue::SetShaderResources(ShaderResources* shaderResources, bool graphics) {
-    VulkanShaderResources* vkShaderResources = static_cast<VulkanShaderResources*>(shaderResources);
+void VulkanCommandQueue::SetShaderResources(ShaderResourceBinding* shaderResources, bool graphics) {
+    VulkanShaderResourceBinding* vkShaderResources = static_cast<VulkanShaderResourceBinding*>(shaderResources);
 
     if (graphics) {
         m_GraphicsShaderResources = vkShaderResources;

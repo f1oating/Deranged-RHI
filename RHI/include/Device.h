@@ -30,10 +30,8 @@ public:
 
     virtual CommandQueue* GetCommandQueue() = 0;
     virtual Swapchain* CreateSwapchain(SwapchainDesc desc) = 0;
-    virtual GraphicsShaderProgram* CreateGraphicsShaderProgram(GraphicsShaderProgramDesc desc) = 0;
-    virtual ComputeShaderProgram* CreateComputeShaderProgram(ComputeShaderProgramDesc desc) = 0;
-    virtual GraphicsPipelineState* CreateGraphicsPipelineState(GraphicsPipelineDesc desc) = 0;
-    virtual ComputePipelineState* CreateComputePipelineState(ComputePipelineDesc desc) = 0;
+    virtual PipelineState* CreateGraphicsPipelineState(GraphicsPipelineDesc desc) = 0;
+    virtual PipelineState* CreateComputePipelineState(ComputePipelineDesc desc) = 0;
     virtual Texture* CreateTexture(TextureDesc desc) = 0;
     virtual TextureView* CreateTextureView(TextureViewDesc desc) = 0;
     virtual Buffer* CreateBuffer(BufferDesc desc) = 0;

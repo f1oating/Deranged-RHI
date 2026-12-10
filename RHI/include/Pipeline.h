@@ -15,61 +15,25 @@ struct Shader {
     uint64_t Size;
 };
 
-class ShaderBinding {
-public:
-    virtual ~ShaderBinding() = default;
-
+enum class PipelineResourceUsage {
+    Static,
+    Mutable,
+    Dynamic
 };
 
-struct GraphicsShaderProgramDesc {
-    Shader VertexShader;
-    Shader GeometryShader;
-    Shader FragmentShader;
+enum PipelineResourceFlags : uint8_t {
+    PIPELINE_RESOURCE_INLINE_CONSTANT
 };
 
-class GraphicsShaderProgram {
-public:
-    virtual ~GraphicsShaderProgram() = default;
-
-    virtual ShaderBinding* GetBindingByName(std::string name) = 0;
-
+struct PipelineResourceDesc {
+    std::string Name;
+    PipelineResourceUsage Usage = PipelineResourceUsage::Dynamic;
+    uint8_t Flags = 0;
 };
 
-struct ComputeShaderProgramDesc {
-    Shader ComputeShader;
-};
-
-class ComputeShaderProgram {
-public:
-    virtual ~ComputeShaderProgram() = default;
-
-    virtual ShaderBinding* GetBindingByName(std::string name) = 0;
-
-};
-
-enum class PipelineLayoutBindingType {
-    Descriptor,
-    // RootConstant,
-    // DescriptorTable
-};
-
-struct PipelineLayoutBinding {
-    ShaderBinding* Binding;
-    PipelineLayoutBindingType Type = PipelineLayoutBindingType::Descriptor;
-};
-
-struct PipelineLayoutDesc {
-    std::vector<PipelineLayoutBinding> Bindings;
-};
-
-class ShaderResources {
-public:
-    virtual ~ShaderResources() = default;
-
-    virtual void SetShaderResource(std::string name, Buffer* buffer) = 0;
-    virtual void SetShaderResource(std::string name, TextureView* textureView) = 0;
-    virtual void SetShaderResource(std::string name, Sampler* sampler) = 0;
-
+struct ResourceLayoutDesc {
+    PipelineResourceUsage DefaultUsage = PipelineResourceUsage::Dynamic;
+    std::vector<PipelineResourceDesc> Resources;
 };
 
 enum class Topology {
@@ -209,9 +173,16 @@ struct BlendDesc {
     std::vector<BlendAttachmentDesc> ColorAttachments;
 };
 
+struct ComputePipelineDesc {
+    Shader ComputeShader;
+    ResourceLayoutDesc ResourceLayout;
+};
+
 struct GraphicsPipelineDesc {
-    GraphicsShaderProgram* ShaderProgram;
-    PipelineLayoutDesc PipelineLayout;
+    Shader VertexShader;
+    Shader GeometryShader;
+    Shader FragmentShader;
+    ResourceLayoutDesc ResourceLayout;
     VertexInputDesc VertexInput;
     RasterizationDesc Rasterization;
     DepthStencilDesc DepthStencil;
@@ -221,28 +192,28 @@ struct GraphicsPipelineDesc {
     Topology PrimitiveTopology = Topology::TriangleList;
 };
 
-class GraphicsPipelineState {
+enum class PipelineType {
+    Graphics,
+    Compute
+};
+
+class ShaderResourceBinding {
 public:
-    virtual ~GraphicsPipelineState() = default;
+    virtual ~ShaderResourceBinding() = default;
 
-    virtual ShaderResources* CreateShaderResources() = 0;
-
-    virtual GraphicsPipelineDesc GetDesc() = 0;
+    virtual void Set(std::string name, Buffer* buffer) = 0;
+    virtual void Set(std::string name, TextureView* textureView) = 0;
+    virtual void Set(std::string name, Sampler* sampler) = 0;
 
 };
 
-struct ComputePipelineDesc {
-    ComputeShaderProgram* ShaderProgram;
-    PipelineLayoutDesc PipelineLayout;
-};
-
-class ComputePipelineState {
+class PipelineState {
 public:
-    virtual ~ComputePipelineState() = default;
+    virtual ~PipelineState() = default;
 
-    virtual ShaderResources* CreateShaderResources() = 0;
+    virtual ShaderResourceBinding* CreateShaderResourceBinding() = 0;
 
-    virtual ComputePipelineDesc GetDesc() = 0;
+    virtual PipelineType GetPipelineType() = 0;
 
 };
 

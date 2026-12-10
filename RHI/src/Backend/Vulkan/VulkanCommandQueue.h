@@ -27,8 +27,8 @@ public:
     void Wait(Fence* fence, uint64_t value) override;
     void Signal(Fence* fence, uint64_t value) override;
 
-    void SetGraphicsPipelineState(GraphicsPipelineState* graphicsPipelineState) override;
-    void SetComputePipelineState(ComputePipelineState* computePipelineState) override;
+    void SetGraphicsPipelineState(PipelineState* graphicsPipelineState) override;
+    void SetComputePipelineState(PipelineState* computePipelineState) override;
 
     void SetViewport(Viewport viewport) override;
     void SetScissor(Scissor scissor) override;
@@ -42,7 +42,7 @@ public:
     void SetVertexBuffer(Buffer* buffer) override;
     void SetIndexBuffer(Buffer* buffer) override;
 
-    void SetShaderResources(ShaderResources* shaderResources, bool graphics = true) override;
+    void SetShaderResources(ShaderResourceBinding* shaderResources, bool graphics = true) override;
 
     void DrawInstanced(uint32_t vertexCount, uint32_t instanceCount,
         uint32_t startVertex, uint32_t startInstance) override;
@@ -100,12 +100,12 @@ private:
 
     std::unique_ptr<DescriptorManager> m_DescriptorManager = nullptr;
 
-    VulkanShaderResources* m_GraphicsShaderResources = nullptr;
+    VulkanShaderResourceBinding* m_GraphicsShaderResources = nullptr;
     bool m_GraphicsShaderResourcesBound = false;
-    VulkanShaderResources* m_ComputeShaderResources = nullptr;
+    VulkanShaderResourceBinding* m_ComputeShaderResources = nullptr;
     bool m_ComputeShaderResourcesBound = false;
 
-    VulkanGraphicsPipelineState* m_GraphicsPipeline = nullptr;
+    VulkanPipelineState* m_GraphicsPipeline = nullptr;
     bool m_GraphicsPipelineBound = false;
     Viewport m_Viewport;
     bool m_ViewportBound = false;
@@ -124,7 +124,7 @@ private:
     bool m_ShouldClearDSV = false;
     bool m_InsideRendering = false;
 
-    VulkanComputePipelineState* m_ComputePipeline = nullptr;
+    VulkanPipelineState* m_ComputePipeline = nullptr;
     bool m_ComputePipelineBound = false;
 
 };
