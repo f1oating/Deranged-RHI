@@ -11,8 +11,8 @@
 
 namespace dx {
 
-DX12ShaderResourceBinding::DX12ShaderResourceBinding(DescriptorState descriptorState) {
-    m_DescriptorsState = descriptorState;
+DX12ShaderResourceBinding::DX12ShaderResourceBinding(DX12PipelineState* pipeline) {
+    m_Pipeline = pipeline;
 }
 
 DX12ShaderResourceBinding::~DX12ShaderResourceBinding() {
@@ -22,7 +22,7 @@ DX12ShaderResourceBinding::~DX12ShaderResourceBinding() {
 void DX12ShaderResourceBinding::Set(std::string name, Buffer* buffer) {
     DX12Buffer* dxBuffer = static_cast<DX12Buffer*>(buffer);
 
-    m_DescriptorsState.State[name].CBVDesc = {
+    m_CBVs[name] = {
         .BufferLocation = dxBuffer->GetDX12Resource()->GetGPUVirtualAddress() + dxBuffer->GetOffset(),
         .SizeInBytes = (uint32_t)AlignUp((uint32_t)dxBuffer->GetDesc().Size, 256)
     };
@@ -31,17 +31,25 @@ void DX12ShaderResourceBinding::Set(std::string name, Buffer* buffer) {
 void DX12ShaderResourceBinding::Set(std::string name, TextureView* textureView) {
     DX12TextureView* dxTextureView = static_cast<DX12TextureView*>(textureView);
 
-    m_DescriptorsState.State.at(name).Allocation = dxTextureView->GetAllocation();
+    m_Allocations[name] = dxTextureView->GetAllocation();
 }
 
 void DX12ShaderResourceBinding::Set(std::string name, Sampler* sampler) {
     DX12Sampler* dxSampler = static_cast<DX12Sampler*>(sampler);
 
-    m_DescriptorsState.State.at(name).Allocation = dxSampler->GetAllocation();
+    m_Allocations[name] = dxSampler->GetAllocation();
 }
 
 DX12PipelineState::DX12PipelineState(const GraphicsPipelineDesc& desc, DX12Device* device) {
     m_Device = device;
+
+    for (auto& [name, resource] : m_PipelineResources) {
+        resource.Usage = desc.ResourceLayout.DefaultUsage;
+    }
+    for (auto resource : desc.ResourceLayout.Resources) {
+        m_PipelineResources[resource.Name].Usage = resource.Usage;
+        m_PipelineResources[resource.Name].Flags = resource.Flags;
+    }
 
     if (desc.VertexShader.Data) {
         ReflectShader(desc.VertexShader);
@@ -63,6 +71,14 @@ DX12PipelineState::DX12PipelineState(const GraphicsPipelineDesc& desc, DX12Devic
 DX12PipelineState::DX12PipelineState(const ComputePipelineDesc& desc, DX12Device* device) {
     m_Device = device;
 
+    for (auto& [name, resource] : m_PipelineResources) {
+        resource.Usage = desc.ResourceLayout.DefaultUsage;
+    }
+    for (auto resource : desc.ResourceLayout.Resources) {
+        m_PipelineResources[resource.Name].Usage = resource.Usage;
+        m_PipelineResources[resource.Name].Flags = resource.Flags;
+    }
+
     if (desc.ComputeShader.Data) {
         ReflectShader(desc.ComputeShader);
     }
@@ -83,7 +99,7 @@ DX12PipelineState::~DX12PipelineState() {
 }
 
 ShaderResourceBinding* DX12PipelineState::CreateShaderResourceBinding() {
-    return new DX12ShaderResourceBinding(m_DescriptorsState);
+    return new DX12ShaderResourceBinding(this);
 }
 
 PipelineType DX12PipelineState::GetPipelineType() {
@@ -110,22 +126,11 @@ void DX12PipelineState::ReflectShader(const Shader& shader) {
         D3D12_SHADER_INPUT_BIND_DESC shaderInputBindDesc = {};
         shaderReflection->GetResourceBindingDesc(i, &shaderInputBindDesc);
 
-        Descriptor descriptor = {
-            .Type = ToDescriptorType(shaderInputBindDesc.Type),
-            .Space = shaderInputBindDesc.Space,
-            .Binding = shaderInputBindDesc.BindPoint,
-        };
-
         std::string name = shaderInputBindDesc.Name;
-        if (!m_DescriptorsState.State.contains(name.substr(0, name.find('_')))) {
-            if (descriptor.Type != DescriptorType::Sampler) {
-                m_DescriptorsState.NumRes++;
-            } else {
-                descriptor.Offset = m_DescriptorsState.NumSamplers;
-                m_DescriptorsState.NumSamplers++;
-            }
-            m_DescriptorsState.State.emplace(name.substr(0, name.find('_')), descriptor);
-        }
+        DX12PipelineResource& resource = m_PipelineResources[name.substr(0, name.find('_'))];
+        resource.Space = shaderInputBindDesc.Space;
+        resource.Binding = shaderInputBindDesc.BindPoint;
+        resource.Type = ToPipelineResourceType(shaderInputBindDesc.Type);
     }
 
     shaderReflection->Release();
@@ -138,7 +143,7 @@ void DX12PipelineState::CreateRootSignature() {
     std::vector<D3D12_DESCRIPTOR_RANGE> descriptorRanges;
     std::vector<D3D12_DESCRIPTOR_RANGE> samplerDescriptorRanges;
 
-    for (auto& [name, descriptor] : m_DescriptorsState.State) {
+    for (auto& [name, descriptor] : m_PipelineResources) {
         D3D12_DESCRIPTOR_RANGE descriptorRange = {
             .RangeType = ToD3D12DescriptorRangeType(descriptor.Type),
             .NumDescriptors = 1,
@@ -147,10 +152,12 @@ void DX12PipelineState::CreateRootSignature() {
             .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
         };
 
-        if (descriptor.Type != DescriptorType::Sampler) {
+        if (descriptor.Type != DX12PipelineResourceType::Sampler) {
+            m_NumResources++;
             descriptor.Offset = offset++;
             descriptorRanges.push_back(descriptorRange);
         } else {
+            m_NumSamplers++;
             descriptor.Offset = samplerOffset++;
             samplerDescriptorRanges.push_back(descriptorRange);
         }
@@ -158,7 +165,7 @@ void DX12PipelineState::CreateRootSignature() {
 
     std::vector<D3D12_ROOT_PARAMETER> rootParameters;
 
-    if (HaveResources()) {
+    if (m_NumResources) {
         D3D12_ROOT_DESCRIPTOR_TABLE descriptorTable = {
             .NumDescriptorRanges = (uint32_t)descriptorRanges.size(),
             .pDescriptorRanges = descriptorRanges.data()
@@ -171,7 +178,7 @@ void DX12PipelineState::CreateRootSignature() {
         });
     }
 
-    if (HaveSamplers()) {
+    if (m_NumSamplers) {
         D3D12_ROOT_DESCRIPTOR_TABLE descriptorTable = {
             .NumDescriptorRanges = (uint32_t)samplerDescriptorRanges.size(),
             .pDescriptorRanges = samplerDescriptorRanges.data()

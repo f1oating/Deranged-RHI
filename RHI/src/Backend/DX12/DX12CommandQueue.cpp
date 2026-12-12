@@ -15,8 +15,10 @@ DX12CommandQueue::DX12CommandQueue(DX12Device* device) {
     D3D12_COMMAND_QUEUE_DESC queueDesc = {};
     HRESULT hr = m_Device->GetDX12Device()->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_Queue));
     m_CommandAllocatorPool = std::make_unique<CommandAllocatorPool>(m_Device->GetDX12Device());
-    m_GraphicsDescriptorsStateManager = std::make_unique<DescriptorsStateManager>(m_Device->GetDX12Device());
-    m_ComputeDescriptorsStateManager = std::make_unique<DescriptorsStateManager>(m_Device->GetDX12Device());
+    m_Heap = std::make_unique<DescriptorHeap>(m_Device->GetDX12Device(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+        128, true);
+    m_SamplerHeap = std::make_unique<DescriptorHeap>(m_Device->GetDX12Device(), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER,
+        32, true);
 
     m_Fence = new DX12Fence(m_Device);
     hr = m_Device->GetDX12Device()->CreateCommandList1(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
@@ -28,15 +30,15 @@ DX12CommandQueue::DX12CommandQueue(DX12Device* device) {
 DX12CommandQueue::~DX12CommandQueue() {
     SubmitCommandList();
     m_Fence->Wait(m_CommandAllocatorNumber);
-    m_ReleaseManager.Clear();
     if (m_Fence) {
         delete m_Fence;
     }
+    m_ReleaseManager.Clear();
     if (m_CommandList) {
         m_CommandList->Release();
     }
-    m_GraphicsDescriptorsStateManager.reset();
-    m_ComputeDescriptorsStateManager.reset();
+    m_Heap.reset();
+    m_SamplerHeap.reset();
     m_CommandAllocatorPool.reset();
     if (m_Queue) {
         m_Queue->Release();
@@ -132,16 +134,8 @@ void DX12CommandQueue::DrawInstanced(uint32_t vertexCount, uint32_t instanceCoun
     ClearRenderAttachmentsIfNeeded();
 
     if (!m_GraphicsShaderResourcesBound) {
-        auto [allocation, samplerAllocation] = m_GraphicsDescriptorsStateManager->
-            WriteAndAllocate(m_GraphicsShaderResources->GetDescriptorState(), m_CommandAllocatorNumber);
-        if (m_GraphicsPipeline->HaveResources()) {
-            m_CommandList->SetGraphicsRootDescriptorTable(0, allocation.GetGPUHandle(0));
-        }
-        if (m_GraphicsPipeline->HaveSamplers()) {
-            m_CommandList->SetGraphicsRootDescriptorTable(1, samplerAllocation.GetGPUHandle(0));
-        }
+        AllocateAndBindDescriptorTables(m_GraphicsPipeline, m_GraphicsShaderResources);
         m_GraphicsShaderResourcesBound = true;
-        m_ComputeShaderResourcesBound = false;
     }
 
     m_CommandList->DrawInstanced(vertexCount, instanceCount, startVertex, startInstance);
@@ -153,30 +147,14 @@ void DX12CommandQueue::DrawIndexedInstanced(uint32_t indexCount, uint32_t instan
     ClearRenderAttachmentsIfNeeded();
 
     if (!m_GraphicsShaderResourcesBound) {
-        auto [allocation, samplerAllocation] = m_GraphicsDescriptorsStateManager->
-            WriteAndAllocate(m_GraphicsShaderResources->GetDescriptorState(), m_CommandAllocatorNumber);
-        if (m_GraphicsPipeline->HaveResources()) {
-            m_CommandList->SetGraphicsRootDescriptorTable(0, allocation.GetGPUHandle(0));
-        }
-        if (m_GraphicsPipeline->HaveSamplers()) {
-            m_CommandList->SetGraphicsRootDescriptorTable(1, samplerAllocation.GetGPUHandle(0));
-        }
+        AllocateAndBindDescriptorTables(m_GraphicsPipeline, m_GraphicsShaderResources);
         m_GraphicsShaderResourcesBound = true;
-        m_ComputeShaderResourcesBound = false;
     }
 
     m_CommandList->DrawIndexedInstanced(indexCount, instanceCount, startIndex, vertexOffset, startInstance);
 }
 
 void DX12CommandQueue::Dispatch(uint32_t x, uint32_t y, uint32_t z) {
-    if (!m_ComputeDescriptorHeapsBound) {
-        ID3D12DescriptorHeap* heaps[2] = {
-            m_ComputeDescriptorsStateManager->GetDX12Heap(), m_ComputeDescriptorsStateManager->GetDX12SamplerHeap()
-        };
-        m_CommandList->SetDescriptorHeaps(2, heaps);
-        m_ComputeDescriptorHeapsBound = true;
-        m_GraphicsDescriptorHeapsBound = false;
-    }
     if (!m_ComputePipelineBound) {
         m_CommandList->SetComputeRootSignature(m_ComputePipeline->GetRootSignature());
         m_CommandList->SetPipelineState(m_ComputePipeline->GetPipelineState());
@@ -185,16 +163,8 @@ void DX12CommandQueue::Dispatch(uint32_t x, uint32_t y, uint32_t z) {
     }
 
     if (!m_ComputeShaderResourcesBound) {
-        auto [allocation, samplerAllocation] = m_ComputeDescriptorsStateManager->
-            WriteAndAllocate(m_ComputeShaderResources->GetDescriptorState(), m_CommandAllocatorNumber);
-        if (m_ComputePipeline->HaveResources()) {
-            m_CommandList->SetComputeRootDescriptorTable(0, allocation.GetGPUHandle(0));
-        }
-        if (m_ComputePipeline->HaveSamplers()) {
-            m_CommandList->SetComputeRootDescriptorTable(1, samplerAllocation.GetGPUHandle(0));
-        }
+        AllocateAndBindDescriptorTables(m_ComputePipeline, m_ComputeShaderResources);
         m_ComputeShaderResourcesBound = true;
-        m_GraphicsShaderResourcesBound = false;
     }
 
     m_CommandList->Dispatch(x, y, z);
@@ -386,16 +356,12 @@ void DX12CommandQueue::ReleaseResource(ReleaseResourceWrapper* resource) {
 void DX12CommandQueue::EndFrame() {
     uint64_t completedValue = m_Fence->GetCompletedValue();
     m_CommandAllocatorPool->Poll(completedValue);
-    m_GraphicsDescriptorsStateManager->FreeFrames(completedValue);
-    m_ComputeDescriptorsStateManager->FreeFrames(completedValue);
     m_ReleaseManager.DiscardResources(completedValue);
 }
 
 void DX12CommandQueue::MarkResourcesDirty() {
     m_GraphicsShaderResourcesBound = false;
     m_ComputeShaderResourcesBound = false;
-    m_GraphicsDescriptorHeapsBound = false;
-    m_ComputeDescriptorHeapsBound = false;
     m_GraphicsPipelineBound = false;
     m_ComputePipelineBound = false;
     m_ViewportBound = false;
@@ -405,14 +371,6 @@ void DX12CommandQueue::MarkResourcesDirty() {
 }
 
 void DX12CommandQueue::BoundDirtyResources() {
-    if (!m_GraphicsDescriptorHeapsBound) {
-        ID3D12DescriptorHeap* heaps[2] = {
-            m_GraphicsDescriptorsStateManager->GetDX12Heap(), m_GraphicsDescriptorsStateManager->GetDX12SamplerHeap()
-        };
-        m_CommandList->SetDescriptorHeaps(2, heaps);
-        m_GraphicsDescriptorHeapsBound = true;
-        m_ComputeDescriptorHeapsBound = false;
-    }
     if (!m_GraphicsPipelineBound) {
         m_CommandList->SetGraphicsRootSignature(m_GraphicsPipeline->GetRootSignature());
         m_CommandList->SetPipelineState(m_GraphicsPipeline->GetPipelineState());
@@ -486,9 +444,53 @@ void DX12CommandQueue::ClearRenderAttachmentsIfNeeded() {
     }
 }
 
+void DX12CommandQueue::AllocateAndBindDescriptorTables(DX12PipelineState* pipeline, DX12ShaderResourceBinding* binding) {
+    if (pipeline->GetNumResources()) {
+        DescriptorHeapAllocation allocation = m_Heap->Allocate(pipeline->GetNumResources());
+
+        for (auto [name, descriptor] : pipeline->GetPipelineResources()) {
+            if (descriptor.Type == DX12PipelineResourceType::ConstantBuffer) {
+                m_Device->GetDX12Device()->CreateConstantBufferView(&binding->GetCBVs().at(name), allocation.GetCPUHandle(descriptor.Offset));
+            } else if (descriptor.Type == DX12PipelineResourceType::ShaderResource || descriptor.Type == DX12PipelineResourceType::UnorderedAccess) {
+                m_Device->GetDX12Device()->CopyDescriptorsSimple(1, allocation.GetCPUHandle(descriptor.Offset),
+                binding->GetAllocations().at(name).GetCPUHandle(0), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+            }
+        }
+
+        if (pipeline->GetPipelineType() == PipelineType::Graphics) {
+            m_CommandList->SetGraphicsRootDescriptorTable(0, allocation.GetGPUHandle(0));
+        } else {
+            m_CommandList->SetComputeRootDescriptorTable(0, allocation.GetGPUHandle(0));
+        }
+        m_Device->ReleaseResource(new DescriptorHeapAllocationReleaseResource(m_Heap.get(), allocation));
+    }
+
+    if (pipeline->GetNumSamplers()) {
+        DescriptorHeapAllocation samplerAllocation = m_SamplerHeap->Allocate(pipeline->GetNumSamplers());
+
+        for (auto [name, descriptor] : pipeline->GetPipelineResources()) {
+            if (descriptor.Type == DX12PipelineResourceType::Sampler) {
+                m_Device->GetDX12Device()->CopyDescriptorsSimple(1, samplerAllocation.GetCPUHandle(descriptor.Offset),
+                binding->GetAllocations().at(name).GetCPUHandle(0), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
+            }
+        }
+
+        if (pipeline->GetPipelineType() == PipelineType::Graphics) {
+            m_CommandList->SetGraphicsRootDescriptorTable(1, samplerAllocation.GetGPUHandle(0));
+        } else {
+            m_CommandList->SetComputeRootDescriptorTable(1, samplerAllocation.GetGPUHandle(0));
+        }
+        m_Device->ReleaseResource(new DescriptorHeapAllocationReleaseResource(m_SamplerHeap.get(), samplerAllocation));
+    }
+}
+
 void DX12CommandQueue::AcquireCommandAllocator() {
     m_CommandAllocator = m_CommandAllocatorPool->AcquireCommandAllocator();
     m_CommandList->Reset(m_CommandAllocator, nullptr);
+    ID3D12DescriptorHeap* heaps[2] = {
+        m_Heap->GetDX12Heap(), m_SamplerHeap->GetDX12Heap()
+    };
+    m_CommandList->SetDescriptorHeaps(2, heaps);
     m_CommandAllocatorNumber++;
 }
 

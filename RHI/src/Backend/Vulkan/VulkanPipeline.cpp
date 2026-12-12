@@ -54,6 +54,14 @@ void VulkanShaderResourceBinding::Set(std::string name, Sampler* sampler) {
 VulkanPipelineState::VulkanPipelineState(const GraphicsPipelineDesc& desc, VulkanDevice* device) {
     m_Device = device;
 
+    for (auto& [name, resource] : m_PipelineResources) {
+        resource.Usage = desc.ResourceLayout.DefaultUsage;
+    }
+    for (auto resource : desc.ResourceLayout.Resources) {
+        m_PipelineResources[resource.Name].Usage = resource.Usage;
+        m_PipelineResources[resource.Name].Flags = resource.Flags;
+    }
+
     if (desc.VertexShader.Data) {
         ReflectShader(desc.VertexShader);
     }

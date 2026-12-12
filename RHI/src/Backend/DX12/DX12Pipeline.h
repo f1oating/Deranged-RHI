@@ -11,24 +11,46 @@
 #include <string>
 #include "Backend/DX12/DX12Resource.h"
 #include "Backend/DX12/Internal/DescriptorHeap.h"
+#include <unordered_map>
 
 namespace dx {
 
 class DX12Device;
+class DX12PipelineState;
+
+enum class DX12PipelineResourceType {
+    ConstantBuffer,
+    ShaderResource,
+    UnorderedAccess,
+    Sampler
+};
+
+struct DX12PipelineResource {
+    PipelineResourceUsage Usage = PipelineResourceUsage::Dynamic;
+    uint8_t Flags = 0;
+    uint32_t Space;
+    uint32_t Binding;
+    uint32_t Offset;
+    DX12PipelineResourceType Type;
+};
 
 class DX12ShaderResourceBinding : public ShaderResourceBinding {
 public:
-    DX12ShaderResourceBinding(DescriptorState descriptorState);
+    DX12ShaderResourceBinding(DX12PipelineState* pipeline);
     ~DX12ShaderResourceBinding();
 
     void Set(std::string name, Buffer* buffer) override;
     void Set(std::string name, TextureView* textureView) override;
     void Set(std::string name, Sampler* sampler) override;
 
-    DescriptorState GetDescriptorState() { return m_DescriptorsState; }
+    const std::unordered_map<std::string, D3D12_CONSTANT_BUFFER_VIEW_DESC>& GetCBVs() { return m_CBVs; }
+    const std::unordered_map<std::string, DescriptorHeapAllocation>& GetAllocations() { return m_Allocations; }
 
 private:
-    DescriptorState m_DescriptorsState{};
+    DX12PipelineState* m_Pipeline = nullptr;
+
+    std::unordered_map<std::string, D3D12_CONSTANT_BUFFER_VIEW_DESC> m_CBVs;
+    std::unordered_map<std::string, DescriptorHeapAllocation> m_Allocations;
 
 };
 
@@ -42,13 +64,14 @@ public:
 
     PipelineType GetPipelineType() override;
 
-    bool HaveResources() const { return m_DescriptorsState.NumRes; }
-    bool HaveSamplers() const { return m_DescriptorsState.NumSamplers; }
+    uint32_t GetNumResources() const { return m_NumResources; }
+    uint32_t GetNumSamplers() const { return m_NumSamplers; }
 
     ID3D12RootSignature* GetRootSignature() { return m_RootSignature; }
     ID3D12PipelineState* GetPipelineState() { return m_PipelineState; }
     D3D12_PRIMITIVE_TOPOLOGY GetTopology() { return m_Topology; }
-    DescriptorState GetDescriptorsState() { return m_DescriptorsState; }
+
+    const std::unordered_map<std::string, DX12PipelineResource>& GetPipelineResources() { return m_PipelineResources; }
 
 private:
     void ReflectShader(const Shader& shader);
@@ -62,7 +85,9 @@ private:
     ID3D12RootSignature* m_RootSignature = nullptr;
     ID3D12PipelineState* m_PipelineState = nullptr;
 
-    DescriptorState m_DescriptorsState;
+    uint32_t m_NumResources = 0;
+    uint32_t m_NumSamplers = 0;
+    std::unordered_map<std::string, DX12PipelineResource> m_PipelineResources;
 
     PipelineType m_Type = PipelineType::Graphics;
     D3D12_PRIMITIVE_TOPOLOGY m_Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -295,33 +320,33 @@ inline D3D12_STENCIL_OP ToD3D12StencilOp(StencilOp op) {
     }
 }
 
-inline D3D12_DESCRIPTOR_RANGE_TYPE ToD3D12DescriptorRangeType(DescriptorType type) {
+inline D3D12_DESCRIPTOR_RANGE_TYPE ToD3D12DescriptorRangeType(DX12PipelineResourceType type) {
     switch (type) {
-        case DescriptorType::ConstantBuffer:
+        case DX12PipelineResourceType::ConstantBuffer:
             return D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
-        case DescriptorType::ShaderResource:
+        case DX12PipelineResourceType::ShaderResource:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        case DescriptorType::UnorderedAccess:
+        case DX12PipelineResourceType::UnorderedAccess:
             return D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-        case DescriptorType::Sampler:
+        case DX12PipelineResourceType::Sampler:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
         default:
             return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
     }
 }
 
-inline DescriptorType ToDescriptorType(D3D_SHADER_INPUT_TYPE type) {
+inline DX12PipelineResourceType ToPipelineResourceType(D3D_SHADER_INPUT_TYPE type) {
     switch (type) {
         case D3D_SIT_CBUFFER:
-            return DescriptorType::ConstantBuffer;
+            return DX12PipelineResourceType::ConstantBuffer;
         case D3D_SIT_TEXTURE:
-            return DescriptorType::ShaderResource;
+            return DX12PipelineResourceType::ShaderResource;
         case D3D_SIT_UAV_RWTYPED:
-            return DescriptorType::UnorderedAccess;
+            return DX12PipelineResourceType::UnorderedAccess;
         case D3D_SIT_SAMPLER:
-            return DescriptorType::Sampler;
+            return DX12PipelineResourceType::Sampler;
         default:
-            return DescriptorType::ShaderResource;
+            return DX12PipelineResourceType::ShaderResource;
     }
 }
 

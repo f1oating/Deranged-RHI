@@ -14,6 +14,7 @@
 #include "Backend/Vulkan/VulkanPipeline.h"
 #include "Backend/Vulkan/VulkanResource.h"
 #include "Backend/Vulkan/Internal/DescriptorPool.h"
+#include <memory>
 
 namespace vk {
 

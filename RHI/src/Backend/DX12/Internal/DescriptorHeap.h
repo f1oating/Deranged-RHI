@@ -7,11 +7,7 @@
 
 #include <cstdint>
 #include <d3d12.h>
-#include <deque>
-#include <string>
 #include "VariableSizeAllocationManager.h"
-#include <unordered_map>
-#include <memory>
 
 namespace dx {
 
@@ -67,55 +63,6 @@ private:
     uint32_t m_DescriptorSize = 0;
     VariableSizeAllocationManager m_VariableSizeAllocationManager;
     bool m_ShaderVisible = false;
-
-};
-
-enum class DescriptorType {
-    ConstantBuffer,
-    ShaderResource,
-    UnorderedAccess,
-    Sampler
-};
-
-struct Descriptor {
-    DescriptorType Type;
-    uint32_t Space;
-    uint32_t Binding;
-    uint32_t Offset;
-    D3D12_CONSTANT_BUFFER_VIEW_DESC CBVDesc;
-    DescriptorHeapAllocation Allocation;
-};
-
-struct DescriptorState {
-    uint32_t NumRes = 0;
-    uint32_t NumSamplers = 0;
-    std::map<std::string, Descriptor> State;
-};
-
-class DescriptorsStateManager {
-public:
-    DescriptorsStateManager(ID3D12Device10* device);
-    ~DescriptorsStateManager();
-    DescriptorsStateManager(const DescriptorsStateManager& other) = delete;
-    DescriptorsStateManager& operator=(const DescriptorsStateManager& other) = delete;
-    DescriptorsStateManager(DescriptorsStateManager&& other) = delete;
-    DescriptorsStateManager& operator=(DescriptorsStateManager&& other) = delete;
-
-    std::pair<DescriptorHeapAllocation, DescriptorHeapAllocation> WriteAndAllocate(
-        DescriptorState descriptorState, uint64_t frame);
-
-    void FreeFrames(uint64_t frame);
-
-    ID3D12DescriptorHeap* GetDX12Heap() { return m_Heap->GetDX12Heap(); }
-    ID3D12DescriptorHeap* GetDX12SamplerHeap() { return m_SamplerHeap->GetDX12Heap(); }
-
-private:
-    ID3D12Device10* m_Device = nullptr;
-
-    std::unique_ptr<DescriptorHeap> m_Heap = nullptr;
-    std::unique_ptr<DescriptorHeap> m_SamplerHeap = nullptr;
-    std::deque<std::pair<uint64_t, DescriptorHeapAllocation>> m_Allocations;
-    std::deque<std::pair<uint64_t, DescriptorHeapAllocation>> m_SamplerAllocations;
 
 };
 

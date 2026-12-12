@@ -13,6 +13,7 @@
 #include "ReleaseManager.h"
 #include "Backend/DX12/DX12Pipeline.h"
 #include "Internal/DescriptorHeap.h"
+#include <memory>
 
 namespace dx {
 
@@ -69,6 +70,8 @@ private:
     void BoundDirtyResources();
     void ClearRenderAttachmentsIfNeeded();
 
+    void AllocateAndBindDescriptorTables(DX12PipelineState* pipeline, DX12ShaderResourceBinding* binding);
+
     void AcquireCommandAllocator();
     void SubmitCommandList();
 
@@ -88,10 +91,8 @@ private:
     std::vector<std::pair<ID3D12Fence*, uint64_t>> m_WaitFences;
     std::vector<std::pair<ID3D12Fence*, uint64_t>> m_SignalFences;
 
-    std::unique_ptr<DescriptorsStateManager> m_GraphicsDescriptorsStateManager = nullptr;
-    bool m_GraphicsDescriptorHeapsBound = false;
-    std::unique_ptr<DescriptorsStateManager> m_ComputeDescriptorsStateManager = nullptr;
-    bool m_ComputeDescriptorHeapsBound = false;
+    std::unique_ptr<DescriptorHeap> m_Heap = nullptr;
+    std::unique_ptr<DescriptorHeap> m_SamplerHeap = nullptr;
 
     DX12ShaderResourceBinding* m_GraphicsShaderResources = nullptr;
     bool m_GraphicsShaderResourcesBound = false;
@@ -120,6 +121,19 @@ private:
     uint8_t m_DSVStencilClearValue;
     bool m_ShouldClearDSV = false;
     bool m_RenderAttachmentsBound = false;
+
+};
+
+struct DescriptorHeapAllocationReleaseResource : ReleaseResourceBase {
+    DescriptorHeap* Heap;
+    DescriptorHeapAllocation Allocation;
+
+    DescriptorHeapAllocationReleaseResource(DescriptorHeap* heap, DescriptorHeapAllocation allocation)
+        : Heap(heap), Allocation(allocation) {}
+
+    void Destroy() override {
+        Heap->Free(Allocation);
+    }
 
 };
 
