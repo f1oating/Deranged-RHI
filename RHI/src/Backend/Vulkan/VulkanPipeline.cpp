@@ -10,10 +10,8 @@
 
 namespace vk {
 
-VulkanShaderResourceBinding::VulkanShaderResourceBinding(std::unordered_map<uint32_t, VkDescriptorSetLayout> layouts,
-    std::unordered_map<std::string, Descriptor> state) {
-    m_DescriptorSetLayouts = layouts;
-    m_DescriptorState = state;
+VulkanShaderResourceBinding::VulkanShaderResourceBinding(VulkanPipelineState* pipeline) {
+    m_Pipeline = pipeline;
 }
 
 VulkanShaderResourceBinding::~VulkanShaderResourceBinding() {
@@ -29,7 +27,7 @@ void VulkanShaderResourceBinding::Set(std::string name, Buffer* buffer) {
         .range = vkBuffer->GetDesc().Size
     };
 
-    m_DescriptorState[name].BufferInfo = bufferInfo;
+    m_BufferInfos[name] = bufferInfo;
 }
 
 void VulkanShaderResourceBinding::Set(std::string name, TextureView* textureView) {
@@ -40,7 +38,7 @@ void VulkanShaderResourceBinding::Set(std::string name, TextureView* textureView
         .imageLayout = ToVkImageLayout(vkTextureView->GetVkTexture()->GetLayout())
     };
 
-    m_DescriptorState[name].ImageInfo = imageInfo;
+    m_ImageInfos[name] = imageInfo;
 }
 
 void VulkanShaderResourceBinding::Set(std::string name, Sampler* sampler) {
@@ -50,7 +48,7 @@ void VulkanShaderResourceBinding::Set(std::string name, Sampler* sampler) {
         .sampler = vkSampler->GetVkSampler()
     };
 
-    m_DescriptorState[name].ImageInfo = imageInfo;
+    m_ImageInfos[name] = imageInfo;
 }
 
 VulkanPipelineState::VulkanPipelineState(const GraphicsPipelineDesc& desc, VulkanDevice* device) {
@@ -74,6 +72,14 @@ VulkanPipelineState::VulkanPipelineState(const GraphicsPipelineDesc& desc, Vulka
 
 VulkanPipelineState::VulkanPipelineState(const ComputePipelineDesc& desc, VulkanDevice* device) {
     m_Device = device;
+
+    for (auto& [name, resource] : m_PipelineResources) {
+        resource.Usage = desc.ResourceLayout.DefaultUsage;
+    }
+    for (auto resource : desc.ResourceLayout.Resources) {
+        m_PipelineResources[resource.Name].Usage = resource.Usage;
+        m_PipelineResources[resource.Name].Flags = resource.Flags;
+    }
 
     if (desc.ComputeShader.Data) {
         ReflectShader(desc.ComputeShader);
@@ -99,7 +105,7 @@ VulkanPipelineState::~VulkanPipelineState() {
 }
 
 ShaderResourceBinding* VulkanPipelineState::CreateShaderResourceBinding() {
-    return new VulkanShaderResourceBinding(m_DescriptorSetLayouts, m_DescriptorState);
+    return new VulkanShaderResourceBinding(this);
 }
 
 PipelineType VulkanPipelineState::GetPipelineType() {
@@ -120,7 +126,7 @@ void VulkanPipelineState::ReflectShader(const Shader& shader) {
         for (int j = 0; j < sets[i]->binding_count; j++) {
             SpvReflectDescriptorBinding* binding = sets[i]->bindings[j];
 
-            m_DescriptorState[binding->name] = {
+            m_PipelineResources[binding->name] = {
                 .Set = binding->set,
                 .Binding = binding->binding,
                 .Type = ToVkDescriptorType(binding->descriptor_type)
@@ -133,7 +139,7 @@ void VulkanPipelineState::ReflectShader(const Shader& shader) {
 
 void VulkanPipelineState::CreatePipelineLayout() {
     std::unordered_map<uint32_t, std::vector<VkDescriptorSetLayoutBinding>> bindings;
-    for (auto [name, descriptor] : m_DescriptorState) {
+    for (auto [name, descriptor] : m_PipelineResources) {
 
         VkDescriptorSetLayoutBinding descriptorSetLayoutBinding = {
             .binding = descriptor.Binding,

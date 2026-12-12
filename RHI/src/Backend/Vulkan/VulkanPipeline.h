@@ -10,30 +10,39 @@
 #include "ReleaseManager.h"
 #include <unordered_map>
 #include <string>
-#include "Backend/Vulkan/Internal/DescriptorPool.h"
 #include "Backend/Vulkan/VulkanResource.h"
 #include "spirv_reflect.h"
 
 namespace vk {
 
 class VulkanDevice;
+class VulkanPipelineState;
+
+struct VulkanPipelineResource {
+    PipelineResourceUsage Usage = PipelineResourceUsage::Dynamic;
+    uint8_t Flags = 0;
+    uint32_t Set;
+    uint32_t Binding;
+    VkDescriptorType Type;
+};
 
 class VulkanShaderResourceBinding : public ShaderResourceBinding {
 public:
-    VulkanShaderResourceBinding(std::unordered_map<uint32_t, VkDescriptorSetLayout>,
-        std::unordered_map<std::string, Descriptor> state);
+    VulkanShaderResourceBinding(VulkanPipelineState* pipeline);
     ~VulkanShaderResourceBinding();
 
     void Set(std::string name, Buffer* buffer) override;
     void Set(std::string name, TextureView* textureView) override;
     void Set(std::string name, Sampler* sampler) override;
 
-    std::unordered_map<uint32_t, VkDescriptorSetLayout> GetDescriptorSetLayouts() { return m_DescriptorSetLayouts; }
-    std::unordered_map<std::string, Descriptor> GetDescriptorState() { return m_DescriptorState; }
+    const std::unordered_map<std::string, VkDescriptorBufferInfo>& GetVkDescriptorBufferInfos() { return m_BufferInfos; }
+    const std::unordered_map<std::string, VkDescriptorImageInfo>& GetVkDescriptorImageInfos() { return m_ImageInfos; }
 
 private:
-    std::unordered_map<uint32_t, VkDescriptorSetLayout> m_DescriptorSetLayouts;
-    std::unordered_map<std::string, Descriptor> m_DescriptorState;
+    VulkanPipelineState* m_Pipeline = nullptr;
+
+    std::unordered_map<std::string, VkDescriptorBufferInfo> m_BufferInfos;
+    std::unordered_map<std::string, VkDescriptorImageInfo> m_ImageInfos;
 
 };
 
@@ -49,7 +58,9 @@ public:
 
     VkPipeline GetVkPipeline() const { return m_Pipeline; }
     VkPipelineLayout GetVkLayout() const { return m_Layout; }
-    VkDescriptorSetLayout GetVkDescriptorSetLayout() { return m_DescriptorSetLayouts[0]; }
+
+    const std::unordered_map<uint32_t, VkDescriptorSetLayout>& GetVkDescriptorSetLayouts() { return m_DescriptorSetLayouts; }
+    const std::unordered_map<std::string, VulkanPipelineResource>& GetPipelineResources() { return m_PipelineResources; }
 
 private:
     void ReflectShader(const Shader& shader);
@@ -64,7 +75,7 @@ private:
     VkPipelineLayout m_Layout = nullptr;
 
     std::unordered_map<uint32_t, VkDescriptorSetLayout> m_DescriptorSetLayouts;
-    std::unordered_map<std::string, Descriptor> m_DescriptorState;
+    std::unordered_map<std::string, VulkanPipelineResource> m_PipelineResources;
 
     PipelineType m_Type = PipelineType::Graphics;
 

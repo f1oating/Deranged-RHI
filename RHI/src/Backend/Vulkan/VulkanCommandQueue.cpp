@@ -14,7 +14,7 @@ VulkanCommandQueue::VulkanCommandQueue(uint32_t queueIndex, VulkanDevice* device
     m_Device = device;
     vkGetDeviceQueue(m_Device->GetVkDevice(), m_QueueIndex, 0, &m_Queue);
     m_CommandBufferPool = std::make_unique<CommandBufferPool>(m_Device->GetVkDevice(), m_QueueIndex);
-    m_DescriptorManager = std::make_unique<DescriptorManager>(m_Device->GetVkDevice());
+    m_DescriptorPool = std::make_unique<DescriptorPool>(m_Device->GetVkDevice());
     m_Fence = new VulkanFence(m_Device);
 
     AcquireCommandBuffer();
@@ -24,9 +24,9 @@ VulkanCommandQueue::~VulkanCommandQueue() {
     if (m_Fence) {
         delete m_Fence;
     }
-    m_DescriptorManager.reset();
-    m_CommandBufferPool.reset();
     m_ReleaseManager.Clear();
+    m_DescriptorPool.reset();
+    m_CommandBufferPool.reset();
 }
 
 void VulkanCommandQueue::Wait(Fence* fence, uint64_t value) {
@@ -124,10 +124,7 @@ void VulkanCommandQueue::DrawInstanced(uint32_t vertexCount, uint32_t instanceCo
     ClearDirtyAttachmentsIfInsideRendering();
 
     if (!m_GraphicsShaderResourcesBound) {
-        m_DescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_GraphicsPipeline->GetVkLayout(),
-            m_GraphicsShaderResources->GetDescriptorSetLayouts(),
-            m_GraphicsShaderResources->GetDescriptorState(), m_CommandBufferNumber);
+        WriteAndBindDescriptorSets(m_GraphicsPipeline, m_GraphicsShaderResources);
         m_GraphicsShaderResourcesBound = true;
     }
 
@@ -144,10 +141,7 @@ void VulkanCommandQueue::DrawIndexedInstanced(uint32_t indexCount, uint32_t inst
     ClearDirtyAttachmentsIfInsideRendering();
 
     if (!m_GraphicsShaderResourcesBound) {
-        m_DescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_GraphicsPipeline->GetVkLayout(),
-            m_GraphicsShaderResources->GetDescriptorSetLayouts(),
-            m_GraphicsShaderResources->GetDescriptorState(), m_CommandBufferNumber);
+        WriteAndBindDescriptorSets(m_GraphicsPipeline, m_GraphicsShaderResources);
         m_GraphicsShaderResourcesBound = true;
     }
 
@@ -161,10 +155,7 @@ void VulkanCommandQueue::Dispatch(uint32_t x, uint32_t y, uint32_t z) {
     }
 
     if (!m_ComputeShaderResourcesBound) {
-        m_DescriptorManager->WriteAndBind(m_CommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-            m_ComputePipeline->GetVkLayout(),
-            m_ComputeShaderResources->GetDescriptorSetLayouts(),
-            m_ComputeShaderResources->GetDescriptorState(), m_CommandBufferNumber);
+        WriteAndBindDescriptorSets(m_ComputePipeline, m_ComputeShaderResources);
         m_ComputeShaderResourcesBound = true;
     }
 
@@ -367,7 +358,6 @@ void VulkanCommandQueue::ReleaseResource(ReleaseResourceWrapper* releaseResource
 void VulkanCommandQueue::EndFrame() {
     uint64_t completedFenceValue = m_Fence->GetCompletedValue();
     m_CommandBufferPool->Poll(completedFenceValue);
-    m_DescriptorManager->Free(completedFenceValue);
     m_ReleaseManager.DiscardResources(completedFenceValue);
 }
 
@@ -580,6 +570,55 @@ void VulkanCommandQueue::ClearDirtyAttachmentsIfInsideRendering() {
     };
     vkCmdClearAttachments(m_CommandBuffer, attachments.size(),
         attachments.data(), 1, &clearRect);
+}
+
+void VulkanCommandQueue::WriteAndBindDescriptorSets(VulkanPipelineState* pipeline, VulkanShaderResourceBinding* binding) {
+    std::vector<VkDescriptorSet> descriptorSets;
+    std::unordered_map<uint32_t, VkDescriptorSet> mapDescriptorSets;
+    for (auto [set, layout] : pipeline->GetVkDescriptorSetLayouts()) {
+        VkDescriptorSet vkDescriptorSet = m_DescriptorPool->Allocate(layout);
+        descriptorSets.push_back(vkDescriptorSet);
+        mapDescriptorSets[set] = vkDescriptorSet;
+    }
+
+    std::vector<VkWriteDescriptorSet> writes;
+
+    for (auto& [name, resource] : pipeline->GetPipelineResources()) {
+        VkWriteDescriptorSet writeDescriptorSet{};
+        writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writeDescriptorSet.descriptorCount = 1;
+        writeDescriptorSet.dstBinding = resource.Binding;
+        writeDescriptorSet.dstSet = mapDescriptorSets[resource.Set];
+        writeDescriptorSet.dstArrayElement = 0;
+        writeDescriptorSet.descriptorType = resource.Type;
+
+        switch (resource.Type) {
+            case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                writeDescriptorSet.pBufferInfo = &binding->GetVkDescriptorBufferInfos().at(name);
+                break;
+            case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+            case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+            case VK_DESCRIPTOR_TYPE_SAMPLER:
+                writeDescriptorSet.pImageInfo = &binding->GetVkDescriptorImageInfos().at(name);
+                break;
+            default:
+                break;
+        }
+
+        writes.push_back(writeDescriptorSet);
+    }
+
+    vkUpdateDescriptorSets(m_Device->GetVkDevice(), writes.size(), writes.data(),
+        0, nullptr);
+
+    VkPipelineBindPoint bind = pipeline->GetPipelineType() == PipelineType::Graphics ?
+        VK_PIPELINE_BIND_POINT_GRAPHICS : VK_PIPELINE_BIND_POINT_COMPUTE;
+    vkCmdBindDescriptorSets(m_CommandBuffer, bind, pipeline->GetVkLayout(), 0,
+        descriptorSets.size(), descriptorSets.data(), 0, nullptr);
+
+    for (auto descriptorSet : descriptorSets) {
+        m_Device->ReleaseResource(new DescriptorSetReleaseResource(m_DescriptorPool.get(), descriptorSet));
+    }
 }
 
 } // vk

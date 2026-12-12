@@ -81,6 +81,8 @@ private:
 
     void ClearDirtyAttachmentsIfInsideRendering();
 
+    void WriteAndBindDescriptorSets(VulkanPipelineState* pipeline, VulkanShaderResourceBinding* binding);
+
 private:
     VulkanDevice* m_Device;
     VkQueue m_Queue = nullptr;
@@ -98,7 +100,7 @@ private:
     std::vector<VkSemaphore> m_SignalSemaphores;
     std::vector<uint64_t> m_SignalSemaphoresValues;
 
-    std::unique_ptr<DescriptorManager> m_DescriptorManager = nullptr;
+    std::unique_ptr<DescriptorPool> m_DescriptorPool = nullptr;
 
     VulkanShaderResourceBinding* m_GraphicsShaderResources = nullptr;
     bool m_GraphicsShaderResourcesBound = false;
@@ -126,6 +128,19 @@ private:
 
     VulkanPipelineState* m_ComputePipeline = nullptr;
     bool m_ComputePipelineBound = false;
+
+};
+
+struct DescriptorSetReleaseResource : ReleaseResourceBase {
+    DescriptorPool* Pool;
+    VkDescriptorSet Set;
+
+    DescriptorSetReleaseResource(DescriptorPool* pool, VkDescriptorSet set)
+        : Pool(pool), Set(set) {}
+
+    void Destroy() override {
+        Pool->Free(Set);
+    }
 
 };
 
