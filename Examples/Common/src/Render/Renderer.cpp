@@ -23,15 +23,17 @@ MeshRenderer::~MeshRenderer() {
     if (m_Sampler) delete m_Sampler;
 
     if (m_MeshSR) delete m_MeshSR;
+    if (m_MeshDepthSR) delete m_MeshDepthSR;
     if (m_MeshDebugTBNSR) delete m_MeshDebugTBNSR;
     if (m_MeshDebugNormalMapSR) delete m_MeshDebugNormalMapSR;
 
     if (m_MeshPS) delete m_MeshPS;
+    if (m_MeshDepthPS) delete m_MeshDepthPS;
     if (m_MeshDebugTBNPS) delete m_MeshDebugTBNPS;
     if (m_MeshDebugNormalMapPS) delete m_MeshDebugNormalMapPS;
 }
 
-void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* camera, double elapsedTime) {
+void MeshRenderer::RenderColor(std::vector<Model*>& models, Camera* camera, double elapsedTime) {
     m_Queue->SetGraphicsPipelineState(m_MeshPS);
 
     for (auto* model : models) {
@@ -73,6 +75,36 @@ void MeshRenderer::RenderToColorBuffer(std::vector<Model*>& models, Camera* came
             m_MeshSR->Set("Sampler", m_Sampler);
 
             m_Queue->SetShaderResources(m_MeshSR);
+
+            m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+        }
+    }
+}
+
+void MeshRenderer::RenderDepth(std::vector<Model*>& models, double elapsedTime) {
+    m_Queue->SetGraphicsPipelineState(m_MeshDepthPS);
+
+    for (auto* model : models) {
+        for (int i = 0; i < model->GetNumMeshes(); i++) {
+            Mesh mesh = model->GetMesh(i);
+
+            m_Queue->SetVertexBuffer(mesh.Vertex);
+            m_Queue->SetIndexBuffer(mesh.Index);
+
+            glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
+
+            Transform transform{};
+            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
+            transform.View = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            transform.Projection = glm::ortho(0, 1024, 0, 1024);
+
+            void* transformCBufferPtr = m_TransformCBuffer->Map();
+            memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+            m_MeshDepthSR->Set("TransformBuffer", m_TransformCBuffer);
+
+            m_Queue->SetShaderResources(m_MeshDepthSR);
 
             m_Queue->DrawIndexedInstanced(mesh.NumIndices);
         }
@@ -229,7 +261,53 @@ void MeshRenderer::CreatePipelines() {
         m_MeshPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
         m_MeshSR = m_MeshPS->CreateShaderResourceBinding();
     }
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Mesh/MeshV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
 
+        ResourceLayoutDesc resourceLayout = {
+            .Resources = {
+                { "TransformBuffer" },
+            }
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 },
+                { "TANGENT", ValueType::Float3 },
+                { "BITANGENT", ValueType::Float3 },
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .ResourceLayout = resourceLayout,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = {},
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+
+        m_MeshDepthPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_MeshDepthSR = m_MeshDepthPS->CreateShaderResourceBinding();
+    }
     {
         auto vertexSource = ShaderCompiler::CompileShader("Mesh/DebugNTB/DebugNTBV.slang");
         Shader vertexShader{
@@ -367,13 +445,15 @@ TerrainRenderer::~TerrainRenderer() {
     if (m_Sampler) delete m_Sampler;
 
     if (m_TerrainSR) delete m_TerrainSR;
+    if (m_TerrainDepthSR) delete m_TerrainDepthSR;
     if (m_TerrainDebugNormalSR) delete m_TerrainDebugNormalSR;
 
     if (m_TerrainPS) delete m_TerrainPS;
+    if (m_TerrainDepthPS) delete m_TerrainDepthPS;
     if (m_TerrainDebugNormalPS) delete m_TerrainDebugNormalPS;
 }
 
-void TerrainRenderer::RenderToColorBuffer(Terrain* terrain, Camera* camera, double elapsedTime) {
+void TerrainRenderer::RenderColor(Terrain* terrain, Camera* camera, double elapsedTime) {
     m_Queue->SetGraphicsPipelineState(m_TerrainPS);
 
     Mesh mesh = terrain->GetMesh();
@@ -402,6 +482,32 @@ void TerrainRenderer::RenderToColorBuffer(Terrain* terrain, Camera* camera, doub
     m_TerrainSR->Set("Sampler", m_Sampler);
 
     m_Queue->SetShaderResources(m_TerrainSR);
+
+    m_Queue->DrawIndexedInstanced(mesh.NumIndices);
+}
+
+void TerrainRenderer::RenderDepth(Terrain* terrain, double elapsedTime) {
+    m_Queue->SetGraphicsPipelineState(m_TerrainDepthPS);
+
+    Mesh mesh = terrain->GetMesh();
+
+    m_Queue->SetVertexBuffer(mesh.Vertex);
+    m_Queue->SetIndexBuffer(mesh.Index);
+
+    glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
+
+    Transform transform{};
+    transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
+    transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
+    transform.View = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    transform.Projection = glm::ortho(0, 1024, 0, 1024);
+
+    void* transformCBufferPtr = m_TransformCBuffer->Map();
+    memcpy(transformCBufferPtr, &transform, sizeof(Transform));
+
+    m_TerrainDepthSR->Set("TransformBuffer", m_TransformCBuffer);
+
+    m_Queue->SetShaderResources(m_TerrainDepthSR);
 
     m_Queue->DrawIndexedInstanced(mesh.NumIndices);
 }
@@ -452,6 +558,51 @@ void TerrainRenderer::CreateSampler() {
 }
 
 void TerrainRenderer::CreatePipelines() {
+    {
+        auto vertexSource = ShaderCompiler::CompileShader("Terrain/TerrainV.slang");
+        Shader vertexShader{
+            .Data = vertexSource.data(),
+            .Size = vertexSource.size()
+        };
+
+        ResourceLayoutDesc resourceLayout = {
+            .Resources = {
+                      { "TransformBuffer" },
+                }
+        };
+
+        VertexInputDesc inputDesc = {
+            {
+                { "POSITION", ValueType::Float3 },
+                { "TEXCOORD", ValueType::Float2 },
+                { "NORMAL", ValueType::Float3 }
+            }
+        };
+
+        BlendDesc blendDesc = {
+            .ColorAttachments = { {} }
+        };
+
+        DepthStencilDesc depthStencilStateDesc = {
+            .DepthEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = CompareOp::Less
+        };
+
+        GraphicsPipelineDesc pipelineDesc = {
+            .VertexShader = vertexShader,
+            .ResourceLayout = resourceLayout,
+            .VertexInput = inputDesc,
+            .DepthStencil = depthStencilStateDesc,
+            .Blend = blendDesc,
+            .ColorFormats = {},
+            .DepthStencilFormat = TextureFormat::D32_FLOAT,
+            .PrimitiveTopology = Topology::TriangleList
+        };
+
+        m_TerrainDepthPS = m_Device->CreateGraphicsPipelineState(pipelineDesc);
+        m_TerrainDepthSR = m_TerrainDepthPS->CreateShaderResourceBinding();
+    }
     {
         auto vertexSource = ShaderCompiler::CompileShader("Terrain/TerrainV.slang");
         Shader vertexShader{
@@ -588,7 +739,7 @@ SkyboxRenderer::~SkyboxRenderer() {
     if (m_Cube.Index) delete m_Cube.Index;
 }
 
-void SkyboxRenderer::RenderToColorBuffer(TextureView* skybox, Camera* camera) {
+void SkyboxRenderer::RenderColor(TextureView* skybox, Camera* camera) {
     m_Queue->SetGraphicsPipelineState(m_SkyboxPS);
 
     m_Queue->SetVertexBuffer(m_Cube.Vertex);

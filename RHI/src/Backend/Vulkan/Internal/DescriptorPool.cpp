@@ -10,8 +10,11 @@ DescriptorPool::DescriptorPool(VkDevice device) {
     m_Device = device;
 
     VkDescriptorPoolSize sizes[] = {
-        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 8 },
-        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 }
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 60 },
+        { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 120 },
+        { VK_DESCRIPTOR_TYPE_SAMPLER, 80 },
+        { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 80 },
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 80 }
     };
 
     VkDescriptorPoolCreateInfo createInfo = {

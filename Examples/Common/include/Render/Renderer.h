@@ -21,7 +21,8 @@ public:
     MeshRenderer(Device* device);
     ~MeshRenderer();
 
-    void RenderToColorBuffer(std::vector<Model*>& models, Camera* camera, double elapsedTime);
+    void RenderColor(std::vector<Model*>& models, Camera* camera, double elapsedTime);
+    void RenderDepth(std::vector<Model*>& models, double elapsedTime);
     void RenderDebugTBN(std::vector<Model*>& models, Camera* camera);
     void RenderDebugNormalMap(std::vector<Model*>& models, Camera* camera);
 
@@ -40,10 +41,12 @@ private:
     Sampler* m_Sampler = nullptr;
 
     ShaderResourceBinding* m_MeshSR = nullptr;
+    ShaderResourceBinding* m_MeshDepthSR = nullptr;
     ShaderResourceBinding* m_MeshDebugTBNSR = nullptr;
     ShaderResourceBinding* m_MeshDebugNormalMapSR = nullptr;
 
     PipelineState* m_MeshPS = nullptr;
+    PipelineState* m_MeshDepthPS = nullptr;
     PipelineState* m_MeshDebugTBNPS = nullptr;
     PipelineState* m_MeshDebugNormalMapPS = nullptr;
 
@@ -54,7 +57,8 @@ public:
     TerrainRenderer(Device* device);
     ~TerrainRenderer();
 
-    void RenderToColorBuffer(Terrain* terrain, Camera* camera, double elapsedTime);
+    void RenderColor(Terrain* terrain, Camera* camera, double elapsedTime);
+    void RenderDepth(Terrain* terrain, double elapsedTime);
     void RenderDebugNormals(Terrain* terrain, Camera* camera);
 
 private:
@@ -71,9 +75,11 @@ private:
     Sampler* m_Sampler = nullptr;
 
     ShaderResourceBinding* m_TerrainSR = nullptr;
+    ShaderResourceBinding* m_TerrainDepthSR = nullptr;
     ShaderResourceBinding* m_TerrainDebugNormalSR = nullptr;
 
     PipelineState* m_TerrainPS = nullptr;
+    PipelineState* m_TerrainDepthPS = nullptr;
     PipelineState* m_TerrainDebugNormalPS = nullptr;
 
 };
@@ -83,7 +89,7 @@ public:
     SkyboxRenderer(Device* device);
     ~SkyboxRenderer();
 
-    void RenderToColorBuffer(TextureView* skybox, Camera* camera);
+    void RenderColor(TextureView* skybox, Camera* camera);
 
 private:
     void CreateCBuffers();

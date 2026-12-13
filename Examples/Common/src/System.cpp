@@ -32,6 +32,10 @@ void RenderSystem::Update(double elapsed, double delta) {
     RenderGraph rg(m_Device);
 
     RGTextureHandle backbufferHandle = rg.ImportSwapChainTexture(backBuffer, RGTextureState::None);
+    RGTextureHandle shadowMapHandle = rg.CreateTexture(
+        { 1024, 1024, 1, 1, 1,
+        TextureDimension::Texture2D, TextureFormat::D32_FLOAT, TEXTURE_BIND_DEPTH_STENCIL | TEXTURE_BIND_SHADER_RESOURCE },
+        RGTextureState::None);
     RGTextureHandle compositeHandle = rg.CreateTexture(
         { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
         TextureDimension::Texture2D, TextureFormat::B8G8R8A8_UNORM, TEXTURE_BIND_STORAGE | TEXTURE_BIND_TRANSFER_SRC },
@@ -45,9 +49,30 @@ void RenderSystem::Update(double elapsed, double delta) {
         TextureDimension::Texture2D, TextureFormat::D32_FLOAT, TEXTURE_BIND_DEPTH_STENCIL },
         RGTextureState::None);
 
+    RGPassBuilder shadowMapPassBuilder;
+    shadowMapPassBuilder.SetName("ShadowMap");
+    shadowMapPassBuilder.WriteTexture(shadowMapHandle, RGTextureState::DepthStencil);
+    shadowMapPassBuilder.SetCallback([&](RenderGraph* rg) {
+        Texture* depthbuffer = rg->GetTexture(shadowMapHandle).NativePointer;
+        TextureDesc shadowMapDesc = depthbuffer->GetDesc();
+
+        m_Queue->SetRenderTargets({});
+        m_Queue->SetDepthStencil(depthbuffer->GetDSV());
+        m_Queue->ClearDepthStencil(1.0f, 0);
+
+        m_Queue->SetViewport({ 0, 0, (float)shadowMapDesc.Width, (float)shadowMapDesc.Height, 0.0f, 1.0f });
+        m_Queue->SetScissor({ 0, 0, (int)shadowMapDesc.Width, (int)shadowMapDesc.Height });
+
+        m_MeshRenderer->RenderDepth(m_Models, elapsed);
+        m_TerrainRenderer->RenderDepth(m_Terrain, elapsed);
+    });
+
+    rg.AddPass(shadowMapPassBuilder.Bake());
+
     RGPassBuilder colorPassBuilder;
 
     colorPassBuilder.SetName("Color");
+    colorPassBuilder.ReadTexture(shadowMapHandle, RGTextureState::FragmentShaderRead);
     colorPassBuilder.WriteTexture(colorbufferHandle, RGTextureState::RenderTarget);
     colorPassBuilder.WriteTexture(depthbufferHandle, RGTextureState::DepthStencil);
     colorPassBuilder.SetCallback([&](RenderGraph* rg) {
@@ -62,12 +87,12 @@ void RenderSystem::Update(double elapsed, double delta) {
         m_Queue->SetViewport({ 0, 0, (float)backBufferDesc.Width, (float)backBufferDesc.Height, 0.0f, 1.0f });
         m_Queue->SetScissor({ 0, 0, (int)backBufferDesc.Width, (int)backBufferDesc.Height });
 
-        m_MeshRenderer->RenderToColorBuffer(m_Models, m_Camera, elapsed);
+        m_MeshRenderer->RenderColor(m_Models, m_Camera, elapsed);
         //m_MeshRenderer->RenderDebugTBN(m_Models, m_Camera);
         //m_MeshRenderer->RenderDebugNormalMap(m_Models, m_Camera);
-        m_TerrainRenderer->RenderToColorBuffer(m_Terrain, m_Camera, elapsed);
+        m_TerrainRenderer->RenderColor(m_Terrain, m_Camera, elapsed);
         //m_TerrainRenderer->RenderDebugNormals(m_Terrain, m_Camera);
-        m_SkyboxRenderer->RenderToColorBuffer(m_Skybox, m_Camera);
+        m_SkyboxRenderer->RenderColor(m_Skybox, m_Camera);
     });
 
     rg.AddPass(colorPassBuilder.Bake());

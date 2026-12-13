@@ -405,6 +405,7 @@ void VulkanCommandQueue::SubmitCommandBuffer() {
     m_SignalSemaphores.clear();
     m_SignalSemaphoresValues.clear();
     m_RTVs.clear();
+    m_DSV = nullptr;
 
     m_CommandBufferPool->ReleaseCommandBuffer(m_CommandBuffer, m_CommandBufferNumber);
     m_ReleaseManager.DiscardStaleResources(m_CommandBufferNumber);
@@ -468,6 +469,8 @@ void VulkanCommandQueue::BeginRendering() {
     }
 
     VkRect2D renderArea{};
+    renderArea.extent.width = m_DSV->GetVkTexture()->GetDesc().Width;
+    renderArea.extent.height = m_DSV->GetVkTexture()->GetDesc().Height;
 
     std::vector<VkRenderingAttachmentInfo> attachments;
 
