@@ -8,7 +8,7 @@
 #include "Resource.h"
 #include <d3d12.h>
 #include "ReleaseManager.h"
-#include "Backend/DX12/Internal/DescriptorHeap.h"
+#include "Backend/DX12/Internal/DX12DescriptorHeap.h"
 
 namespace dx {
 
@@ -54,7 +54,7 @@ public:
     DX12TextureView(TextureViewDesc desc, DX12Device* device);
     ~DX12TextureView();
 
-    DescriptorHeapAllocation GetAllocation() const { return m_Allocation; }
+    DX12DescriptorHeapAllocation GetAllocation() const { return m_Allocation; }
     D3D12_CLEAR_FLAGS GetDX12ClearFlags() const { return m_ClearFlags; }
 
 private:
@@ -67,7 +67,7 @@ private:
     DX12Device* m_Device = nullptr;
     TextureViewDesc m_Desc;
 
-    DescriptorHeapAllocation m_Allocation;
+    DX12DescriptorHeapAllocation m_Allocation;
     D3D12_CLEAR_FLAGS m_ClearFlags = D3D12_CLEAR_FLAG_DEPTH;
 
 };
@@ -105,13 +105,13 @@ public:
 
     SamplerDesc GetDesc() override;
 
-    DescriptorHeapAllocation GetAllocation() const { return m_Allocation; }
+    DX12DescriptorHeapAllocation GetAllocation() const { return m_Allocation; }
 
 private:
     DX12Device* m_Device = nullptr;
     SamplerDesc m_Desc;
 
-    DescriptorHeapAllocation m_Allocation;
+    DX12DescriptorHeapAllocation m_Allocation;
 
 };
 
@@ -141,9 +141,9 @@ struct BufferReleaseResource : ReleaseResourceBase {
 
 struct DescriptorAllocationReleaseResource : ReleaseResourceBase {
     DescriptorHeap* Allocator;
-    DescriptorHeapAllocation Allocation;
+    DX12DescriptorHeapAllocation Allocation;
 
-    DescriptorAllocationReleaseResource(DescriptorHeap* allocator, DescriptorHeapAllocation allocation)
+    DescriptorAllocationReleaseResource(DescriptorHeap* allocator, DX12DescriptorHeapAllocation allocation)
         : Allocator(allocator), Allocation(allocation) {}
 
     void Destroy() override {
@@ -333,10 +333,7 @@ inline D3D12_BARRIER_SYNC ToD3D12BarrierSync(uint32_t flags) {
     if (flags & PIPELINE_STAGE_FRAGMENT_SHADER) {
         dxFlags |= D3D12_BARRIER_SYNC_PIXEL_SHADING;
     }
-    if (flags & PIPELINE_STAGE_EARLY_FRAGMENT_TESTS) {
-        dxFlags |= D3D12_BARRIER_SYNC_DEPTH_STENCIL;
-    }
-    if (flags & PIPELINE_STAGE_LATE_FRAGMENT_TESTS) {
+    if (flags & PIPELINE_STAGE_DEPTH_STENCIL) {
         dxFlags |= D3D12_BARRIER_SYNC_DEPTH_STENCIL;
     }
     if (flags & PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT) {

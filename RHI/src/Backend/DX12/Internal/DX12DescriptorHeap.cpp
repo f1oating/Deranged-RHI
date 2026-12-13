@@ -2,15 +2,15 @@
 // Created by alan on 17/08/2026.
 //
 
-#include "Backend/DX12/Internal/DescriptorHeap.h"
+#include "Backend/DX12/Internal/DX12DescriptorHeap.h"
 #include <iostream>
 
 namespace dx {
 
-DescriptorHeapAllocation::DescriptorHeapAllocation()
+DX12DescriptorHeapAllocation::DX12DescriptorHeapAllocation()
     : m_Heap(nullptr), m_CPUHandle(0), m_GPUHandle(0), m_NumHandles(0), m_DescriptorSize(0) {}
 
-DescriptorHeapAllocation::DescriptorHeapAllocation(ID3D12DescriptorHeap* heap, D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle,
+DX12DescriptorHeapAllocation::DX12DescriptorHeapAllocation(ID3D12DescriptorHeap* heap, D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle,
     D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle, uint32_t handlesCount, uint32_t descriptorSize) {
     m_Heap = heap;
     m_CPUHandle = cpuHandle;
@@ -19,7 +19,7 @@ DescriptorHeapAllocation::DescriptorHeapAllocation(ID3D12DescriptorHeap* heap, D
     m_DescriptorSize = descriptorSize;
 }
 
-DescriptorHeapAllocation::DescriptorHeapAllocation(DescriptorHeapAllocation&& other) {
+DX12DescriptorHeapAllocation::DX12DescriptorHeapAllocation(DX12DescriptorHeapAllocation&& other) {
     if (this != &other) {
         m_Heap = other.m_Heap;
         m_NumHandles = other.m_NumHandles;
@@ -35,7 +35,7 @@ DescriptorHeapAllocation::DescriptorHeapAllocation(DescriptorHeapAllocation&& ot
     }
 }
 
-DescriptorHeapAllocation& DescriptorHeapAllocation::operator=(DescriptorHeapAllocation&& other) {
+DX12DescriptorHeapAllocation& DX12DescriptorHeapAllocation::operator=(DX12DescriptorHeapAllocation&& other) {
     if (this != &other) {
         m_Heap = other.m_Heap;
         m_NumHandles = other.m_NumHandles;
@@ -52,7 +52,7 @@ DescriptorHeapAllocation& DescriptorHeapAllocation::operator=(DescriptorHeapAllo
     return *this;
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE DescriptorHeapAllocation::GetCPUHandle(uint32_t offset) const {
+D3D12_CPU_DESCRIPTOR_HANDLE DX12DescriptorHeapAllocation::GetCPUHandle(uint32_t offset) const {
     D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = m_CPUHandle;
     if (offset != 0) {
         cpuHandle.ptr += m_DescriptorSize * offset;
@@ -60,7 +60,7 @@ D3D12_CPU_DESCRIPTOR_HANDLE DescriptorHeapAllocation::GetCPUHandle(uint32_t offs
     return cpuHandle;
 }
 
-D3D12_GPU_DESCRIPTOR_HANDLE DescriptorHeapAllocation::GetGPUHandle(uint32_t offset) const {
+D3D12_GPU_DESCRIPTOR_HANDLE DX12DescriptorHeapAllocation::GetGPUHandle(uint32_t offset) const {
     D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = m_GPUHandle;
     if (offset != 0) {
         gpuHandle.ptr += m_DescriptorSize * offset;
@@ -93,7 +93,7 @@ DescriptorHeap::~DescriptorHeap() {
     }
 }
 
-DescriptorHeapAllocation DescriptorHeap::Allocate(uint32_t numHandles) {
+DX12DescriptorHeapAllocation DescriptorHeap::Allocate(uint32_t numHandles) {
     uint64_t offset = m_VariableSizeAllocationManager.Allocate(numHandles);
 
     D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle{};
@@ -107,10 +107,10 @@ DescriptorHeapAllocation DescriptorHeap::Allocate(uint32_t numHandles) {
         gpuHandle.ptr += offset * m_DescriptorSize;
     }
 
-    return DescriptorHeapAllocation(m_Heap, cpuHandle, gpuHandle, numHandles, m_DescriptorSize);
+    return DX12DescriptorHeapAllocation(m_Heap, cpuHandle, gpuHandle, numHandles, m_DescriptorSize);
 }
 
-void DescriptorHeap::Free(DescriptorHeapAllocation allocation) {
+void DescriptorHeap::Free(DX12DescriptorHeapAllocation allocation) {
     uint64_t offset;
     if (allocation.IsShaderVisible()) {
         offset = (allocation.GetGPUHandle(0).ptr - m_Heap->GetGPUDescriptorHandleForHeapStart().ptr) / m_DescriptorSize;

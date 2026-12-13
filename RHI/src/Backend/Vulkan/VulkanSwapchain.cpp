@@ -113,7 +113,7 @@ void VulkanSwapchain::CreateSurface() {
     };
     vkCreateWin32SurfaceKHR(m_Device->GetVkInstance(), &createInfo, nullptr, &m_Surface);
 #else
-    if (m_Device->GetDesc().WindowProtocol == DeviceDesc::DISPLAY_SERVER_PROTOCOL_WAYLAND) {
+    if (m_Device->GetDesc().WindowProtocol == DisplayServerProtocol::DISPLAY_SERVER_PROTOCOL_WAYLAND) {
         VkWaylandSurfaceCreateInfoKHR waylandCreateInfo = {
             .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
             .display = static_cast<wl_display*>(m_Desc.Window.Wayland.Display),

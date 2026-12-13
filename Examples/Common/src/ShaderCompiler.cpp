@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
-#ifdef WIN32
+#ifdef RENDERING_BACKEND_DX12
 #define PROFILE "sm_6_0"
 #define FORMAT SLANG_DXIL
 #else

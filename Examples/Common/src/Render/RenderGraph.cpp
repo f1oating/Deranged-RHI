@@ -189,7 +189,7 @@ uint32_t RenderGraph::CalculatePipelineStage(RGTextureState state) {
         case RGTextureState::ComputeReadWrite:
             return PIPELINE_STAGE_COMPUTE_SHADER;
         case RGTextureState::DepthStencil:
-            return PIPELINE_STAGE_EARLY_FRAGMENT_TESTS;
+            return PIPELINE_STAGE_DEPTH_STENCIL;
         case RGTextureState::RenderTarget:
             return PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT;
     }

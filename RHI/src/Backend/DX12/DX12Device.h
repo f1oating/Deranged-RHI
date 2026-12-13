@@ -9,8 +9,8 @@
 #include <dxgi1_3.h>
 #include <d3d12.h>
 #include "Backend/DX12/DX12CommandQueue.h"
-#include "Backend/DX12/Internal/RingBuffer.h"
-#include "Backend/DX12/Internal/DescriptorHeap.h"
+#include "Backend/DX12/Internal/DX12RingBuffer.h"
+#include "Backend/DX12/Internal/DX12DescriptorHeap.h"
 
 namespace dx {
 
@@ -41,7 +41,7 @@ public:
     DescriptorHeap* GetSRVAllocator() { return m_SRVAllocator.get(); }
     DescriptorHeap* GetUAVAllocator() { return m_UAVAllocator.get(); }
     DescriptorHeap* GetSamplerAllocator() { return m_SamplerAllocator.get(); }
-    RingBuffer* GetRingBuffer() { return m_RingBuffer.get(); }
+    DX12RingBuffer* GetRingBuffer() { return m_RingBuffer.get(); }
 
 private:
     DeviceDesc m_Desc;
@@ -54,7 +54,7 @@ private:
     ID3D12InfoQueue1* m_DebugQueue = nullptr;
     DX12CommandQueue* m_CommandQueue = nullptr;
 
-    std::unique_ptr<RingBuffer> m_RingBuffer = nullptr;
+    std::unique_ptr<DX12RingBuffer> m_RingBuffer = nullptr;
     std::unique_ptr<DescriptorHeap> m_RTVAllocator = nullptr;
     std::unique_ptr<DescriptorHeap> m_DSVAllocator = nullptr;
     std::unique_ptr<DescriptorHeap> m_SRVAllocator = nullptr;
@@ -64,10 +64,10 @@ private:
 };
 
 struct RingBufferReleaseResource : ReleaseResourceBase {
-    RingBuffer* Buffer;
+    DX12RingBuffer* Buffer;
     uint64_t Tail;
 
-    RingBufferReleaseResource(RingBuffer* buffer, uint64_t tail)
+    RingBufferReleaseResource(DX12RingBuffer* buffer, uint64_t tail)
         : Buffer(buffer), Tail(tail) {}
 
     void Destroy() override {

@@ -72,7 +72,7 @@ DX12Device::DX12Device(DeviceDesc desc) {
     filter.DenyList.pSeverityList = severity;
     m_DebugQueue->PushStorageFilter(&filter);
 
-    m_RingBuffer = std::make_unique<RingBuffer>(m_Device);
+    m_RingBuffer = std::make_unique<DX12RingBuffer>(m_Device);
     m_RTVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 32, false);
     m_DSVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 32, false);
     m_SRVAllocator = std::make_unique<DescriptorHeap>(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 32, false);

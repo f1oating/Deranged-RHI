@@ -13,8 +13,8 @@ VulkanCommandQueue::VulkanCommandQueue(uint32_t queueIndex, VulkanDevice* device
     m_QueueIndex = queueIndex;
     m_Device = device;
     vkGetDeviceQueue(m_Device->GetVkDevice(), m_QueueIndex, 0, &m_Queue);
-    m_CommandBufferPool = std::make_unique<CommandBufferPool>(m_Device->GetVkDevice(), m_QueueIndex);
-    m_DescriptorPool = std::make_unique<DescriptorPool>(m_Device->GetVkDevice());
+    m_CommandBufferPool = std::make_unique<VulkanCommandBufferPool>(m_Device->GetVkDevice(), m_QueueIndex);
+    m_DescriptorPool = std::make_unique<VulkanDescriptorPool>(m_Device->GetVkDevice());
     m_Fence = new VulkanFence(m_Device);
 
     AcquireCommandBuffer();

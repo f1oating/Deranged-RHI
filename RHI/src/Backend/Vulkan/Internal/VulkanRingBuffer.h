@@ -2,8 +2,8 @@
 // Created by alan on 13/08/2026.
 //
 
-#ifndef DERANGED_RHI_RINGBUFFER_H
-#define DERANGED_RHI_RINGBUFFER_H
+#ifndef DERANGED_RHI_VULKANRINGBUFFER_H
+#define DERANGED_RHI_VULKANRINGBUFFER_H
 
 #include <volk.h>
 
@@ -13,14 +13,14 @@ inline uint64_t AlignUp(uint64_t size, uint64_t alignment) {
     return (size + (alignment - 1)) / alignment * alignment;
 }
 
-class RingBuffer {
+class VulkanRingBuffer {
 public:
-    RingBuffer(VkDevice device, VkPhysicalDevice physDevice, uint64_t size = 512 * 512 * 4);
-    ~RingBuffer();
-    RingBuffer(const RingBuffer& other) = delete;
-    RingBuffer& operator=(const RingBuffer& other) = delete;
-    RingBuffer(RingBuffer&& other) = delete;
-    RingBuffer& operator=(RingBuffer&& other) = delete;
+    VulkanRingBuffer(VkDevice device, VkPhysicalDevice physDevice, uint64_t size = 512 * 512 * 4);
+    ~VulkanRingBuffer();
+    VulkanRingBuffer(const VulkanRingBuffer& other) = delete;
+    VulkanRingBuffer& operator=(const VulkanRingBuffer& other) = delete;
+    VulkanRingBuffer(VulkanRingBuffer&& other) = delete;
+    VulkanRingBuffer& operator=(VulkanRingBuffer&& other) = delete;
 
     uint64_t Allocate(uint64_t size);
 
@@ -42,4 +42,4 @@ private:
 
 } // vk
 
-#endif //DERANGED_RHI_RINGBUFFER_H
+#endif //DERANGED_RHI_VULKANRINGBUFFER_H

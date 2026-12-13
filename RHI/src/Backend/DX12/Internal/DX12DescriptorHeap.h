@@ -2,8 +2,8 @@
 // Created by alan on 17/08/2026.
 //
 
-#ifndef DERANGED_RHI_DESCRIPTORHEAPALLOCATOR_H
-#define DERANGED_RHI_DESCRIPTORHEAPALLOCATOR_H
+#ifndef DERANGED_RHI_DX12DESCRIPTORHEAPALLOCATOR_H
+#define DERANGED_RHI_DX12DESCRIPTORHEAPALLOCATOR_H
 
 #include <cstdint>
 #include <d3d12.h>
@@ -11,16 +11,16 @@
 
 namespace dx {
 
-class DescriptorHeapAllocation {
+class DX12DescriptorHeapAllocation {
 public:
-    DescriptorHeapAllocation();
-    DescriptorHeapAllocation(ID3D12DescriptorHeap* heap, D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle,
+    DX12DescriptorHeapAllocation();
+    DX12DescriptorHeapAllocation(ID3D12DescriptorHeap* heap, D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle,
         D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle, uint32_t handlesCount, uint32_t descriptorSize);
-    ~DescriptorHeapAllocation() = default;
-    DescriptorHeapAllocation(const DescriptorHeapAllocation& other) = default;
-    DescriptorHeapAllocation& operator=(const DescriptorHeapAllocation& other) = default;
-    DescriptorHeapAllocation(DescriptorHeapAllocation&& other);
-    DescriptorHeapAllocation& operator=(DescriptorHeapAllocation&& other);
+    ~DX12DescriptorHeapAllocation() = default;
+    DX12DescriptorHeapAllocation(const DX12DescriptorHeapAllocation& other) = default;
+    DX12DescriptorHeapAllocation& operator=(const DX12DescriptorHeapAllocation& other) = default;
+    DX12DescriptorHeapAllocation(DX12DescriptorHeapAllocation&& other);
+    DX12DescriptorHeapAllocation& operator=(DX12DescriptorHeapAllocation&& other);
 
     D3D12_CPU_DESCRIPTOR_HANDLE GetCPUHandle(uint32_t offset) const;
     D3D12_GPU_DESCRIPTOR_HANDLE GetGPUHandle(uint32_t offset) const;
@@ -51,8 +51,8 @@ public:
     DescriptorHeap(DescriptorHeap&& other) = delete;
     DescriptorHeap& operator=(DescriptorHeap&& other) = delete;
 
-    DescriptorHeapAllocation Allocate(uint32_t numHandles);
-    void Free(DescriptorHeapAllocation allocation);
+    DX12DescriptorHeapAllocation Allocate(uint32_t numHandles);
+    void Free(DX12DescriptorHeapAllocation allocation);
 
     ID3D12DescriptorHeap* GetDX12Heap() const { return m_Heap; }
 
@@ -68,4 +68,4 @@ private:
 
 } // dx
 
-#endif //DERANGED_RHI_DESCRIPTORHEAPALLOCATOR_H
+#endif //DERANGED_RHI_DX12DESCRIPTORHEAPALLOCATOR_H

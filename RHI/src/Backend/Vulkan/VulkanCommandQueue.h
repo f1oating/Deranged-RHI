@@ -7,13 +7,13 @@
 
 #include <volk.h>
 #include "CommandQueue.h"
-#include "Backend/Vulkan/Internal/CommandBufferPool.h"
+#include "Backend/Vulkan/Internal/VulkanCommandBufferPool.h"
 #include <vector>
 #include "Backend/Vulkan/VulkanFence.h"
 #include "ReleaseManager.h"
 #include "Backend/Vulkan/VulkanPipeline.h"
 #include "Backend/Vulkan/VulkanResource.h"
-#include "Backend/Vulkan/Internal/DescriptorPool.h"
+#include "Backend/Vulkan/Internal/VulkanDescriptorPool.h"
 #include <memory>
 
 namespace vk {
@@ -91,7 +91,7 @@ private:
 
     ReleaseManager m_ReleaseManager;
 
-    std::unique_ptr<CommandBufferPool> m_CommandBufferPool = nullptr;
+    std::unique_ptr<VulkanCommandBufferPool> m_CommandBufferPool = nullptr;
     VkCommandBuffer m_CommandBuffer = nullptr;
     uint64_t m_CommandBufferNumber = 0;
 
@@ -101,7 +101,7 @@ private:
     std::vector<VkSemaphore> m_SignalSemaphores;
     std::vector<uint64_t> m_SignalSemaphoresValues;
 
-    std::unique_ptr<DescriptorPool> m_DescriptorPool = nullptr;
+    std::unique_ptr<VulkanDescriptorPool> m_DescriptorPool = nullptr;
 
     VulkanShaderResourceBinding* m_GraphicsShaderResources = nullptr;
     bool m_GraphicsShaderResourcesBound = false;
@@ -133,10 +133,10 @@ private:
 };
 
 struct DescriptorSetReleaseResource : ReleaseResourceBase {
-    DescriptorPool* Pool;
+    VulkanDescriptorPool* Pool;
     VkDescriptorSet Set;
 
-    DescriptorSetReleaseResource(DescriptorPool* pool, VkDescriptorSet set)
+    DescriptorSetReleaseResource(VulkanDescriptorPool* pool, VkDescriptorSet set)
         : Pool(pool), Set(set) {}
 
     void Destroy() override {

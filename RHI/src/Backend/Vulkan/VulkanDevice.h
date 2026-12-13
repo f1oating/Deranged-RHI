@@ -9,7 +9,7 @@
 #include <optional>
 #include "Device.h"
 #include "Backend/Vulkan/VulkanCommandQueue.h"
-#include "Backend/Vulkan/Internal/RingBuffer.h"
+#include "Backend/Vulkan/Internal/VulkanRingBuffer.h"
 
 namespace vk {
 
@@ -38,7 +38,7 @@ public:
     VkInstance GetVkInstance() { return m_Instance; }
     VkDevice GetVkDevice() const { return m_Device; }
     VkPhysicalDevice GetVkPhysicalDevice() const { return m_PhysicalDevice; }
-    RingBuffer* GetRingBuffer() { return m_RingBuffer.get(); }
+    VulkanRingBuffer* GetRingBuffer() { return m_RingBuffer.get(); }
 
 private:
     void CreateInstance();
@@ -62,15 +62,15 @@ private:
     std::optional<uint32_t> m_QueueFamily;
     VulkanCommandQueue* m_Queue = nullptr;
 
-    std::unique_ptr<RingBuffer> m_RingBuffer = nullptr;
+    std::unique_ptr<VulkanRingBuffer> m_RingBuffer = nullptr;
 
 };
 
 struct RingBufferReleaseResource : ReleaseResourceBase {
-    RingBuffer* Buffer;
+    VulkanRingBuffer* Buffer;
     uint64_t Tail;
 
-    RingBufferReleaseResource(RingBuffer* buffer, uint64_t tail)
+    RingBufferReleaseResource(VulkanRingBuffer* buffer, uint64_t tail)
         : Buffer(buffer), Tail(tail) {}
 
     void Destroy() override {

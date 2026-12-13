@@ -10,14 +10,19 @@
 #include "Swapchain.h"
 #include "Resource.h"
 
+enum class RenderingBackend {
+    Dx12,
+    Vulkan
+};
+
+enum class DisplayServerProtocol {
+    DISPLAY_SERVER_PROTOCOL_XCB,
+    DISPLAY_SERVER_PROTOCOL_WAYLAND
+};
+
 struct DeviceDesc {
-#ifdef WIN32
-#else
-    enum {
-        DISPLAY_SERVER_PROTOCOL_XCB,
-        DISPLAY_SERVER_PROTOCOL_WAYLAND
-    } WindowProtocol;
-#endif
+    RenderingBackend Backend = RenderingBackend::Vulkan;
+    DisplayServerProtocol WindowProtocol;
 };
 
 class Device {

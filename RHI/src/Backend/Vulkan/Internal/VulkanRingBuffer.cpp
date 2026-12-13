@@ -2,13 +2,13 @@
 // Created by alan on 13/08/2026.
 //
 
-#include "Backend/Vulkan/Internal/RingBuffer.h"
+#include "Backend/Vulkan/Internal/VulkanRingBuffer.h"
 #include "Debug.h"
 #include <format>
 
 namespace vk {
 
-RingBuffer::RingBuffer(VkDevice device, VkPhysicalDevice physDevice, uint64_t size) {
+VulkanRingBuffer::VulkanRingBuffer(VkDevice device, VkPhysicalDevice physDevice, uint64_t size) {
     m_Device = device;
     m_PhysDevice = physDevice;
     m_Size = size;
@@ -35,14 +35,14 @@ RingBuffer::RingBuffer(VkDevice device, VkPhysicalDevice physDevice, uint64_t si
     vkMapMemory(m_Device, m_Memory, 0, m_Size, 0, &m_Mapped);
 }
 
-RingBuffer::~RingBuffer() {
+VulkanRingBuffer::~VulkanRingBuffer() {
     if (m_Memory) {
         vkUnmapMemory(m_Device, m_Memory);
         vkFreeMemory(m_Device, m_Memory, nullptr);
     }
 }
 
-uint64_t RingBuffer::Allocate(uint64_t size) {
+uint64_t VulkanRingBuffer::Allocate(uint64_t size) {
     uint64_t alignedSize = AlignUp(size, 256);
 
     if (m_Head + alignedSize > m_Size) {

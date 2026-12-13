@@ -77,6 +77,11 @@ target_include_directories(Common
         src
 )
 
+target_compile_definitions(Common
+    PRIVATE
+        $<$<PLATFORM_ID:Windows>:RENDERING_BACKEND_DX12>
+)
+
 target_link_libraries(Common
     PUBLIC
         RHI

@@ -97,7 +97,7 @@ void MeshRenderer::RenderDepth(std::vector<Model*>& models, double elapsedTime) 
             transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
             transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
             transform.View = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-            transform.Projection = glm::ortho(0, 1024, 0, 1024);
+            transform.Projection = glm::ortho(-64.0f, 64.0f, -64.0f, 64.0f, 0.1f, 100.0f);
 
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -500,7 +500,7 @@ void TerrainRenderer::RenderDepth(Terrain* terrain, double elapsedTime) {
     transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
     transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
     transform.View = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    transform.Projection = glm::ortho(0, 1024, 0, 1024);
+    transform.Projection = glm::ortho(-64.0f, 64.0f, -64.0f, 64.0f, 0.1f, 100.0f);
 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));

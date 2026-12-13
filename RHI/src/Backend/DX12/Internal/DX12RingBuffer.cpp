@@ -2,11 +2,11 @@
 // Created by alan on 13/08/2026.
 //
 
-#include "Backend/DX12/Internal/RingBuffer.h"
+#include "Backend/DX12/Internal/DX12RingBuffer.h"
 #include "Debug.h"
 
 namespace dx {
-    RingBuffer::RingBuffer(ID3D12Device10* device, uint64_t size) {
+    DX12RingBuffer::DX12RingBuffer(ID3D12Device10* device, uint64_t size) {
     m_Device = device;
     m_Size = size;
 
@@ -23,13 +23,13 @@ namespace dx {
     m_Device->CreateHeap(&heapDesc, IID_PPV_ARGS(&m_Heap));
 }
 
-RingBuffer::~RingBuffer() {
+DX12RingBuffer::~DX12RingBuffer() {
     if (m_Heap) {
         m_Heap->Release();
     }
 }
 
-uint64_t RingBuffer::Allocate(uint64_t size) {
+uint64_t DX12RingBuffer::Allocate(uint64_t size) {
     uint64_t alignedSize = AlignUp(size, 256);
 
     if (m_Head + alignedSize > 512 * 512 * 4) {

@@ -7,12 +7,12 @@
 
 #include "CommandQueue.h"
 #include <d3d12.h>
-#include "Backend/DX12/Internal/CommandAllocatorPool.h"
+#include "Backend/DX12/Internal/DX12CommandAllocatorPool.h"
 #include "Backend/DX12/DX12Fence.h"
 #include <vector>
 #include "ReleaseManager.h"
 #include "Backend/DX12/DX12Pipeline.h"
-#include "Internal/DescriptorHeap.h"
+#include "Internal/DX12DescriptorHeap.h"
 #include <memory>
 
 namespace dx {
@@ -85,7 +85,7 @@ private:
     ID3D12GraphicsCommandList7* m_CommandList = nullptr;
     ID3D12CommandAllocator* m_CommandAllocator = nullptr;
     uint64_t m_CommandAllocatorNumber = 0;
-    std::unique_ptr<CommandAllocatorPool> m_CommandAllocatorPool = nullptr;
+    std::unique_ptr<DX12CommandAllocatorPool> m_CommandAllocatorPool = nullptr;
 
     DX12Fence* m_Fence = nullptr;
     std::vector<std::pair<ID3D12Fence*, uint64_t>> m_WaitFences;
@@ -126,9 +126,9 @@ private:
 
 struct DescriptorHeapAllocationReleaseResource : ReleaseResourceBase {
     DescriptorHeap* Heap;
-    DescriptorHeapAllocation Allocation;
+    DX12DescriptorHeapAllocation Allocation;
 
-    DescriptorHeapAllocationReleaseResource(DescriptorHeap* heap, DescriptorHeapAllocation allocation)
+    DescriptorHeapAllocationReleaseResource(DescriptorHeap* heap, DX12DescriptorHeapAllocation allocation)
         : Heap(heap), Allocation(allocation) {}
 
     void Destroy() override {

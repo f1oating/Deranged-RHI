@@ -2,8 +2,8 @@
 // Created by alan on 13/08/2026.
 //
 
-#ifndef DERANGED_RHI_RINGBUFFER_H
-#define DERANGED_RHI_RINGBUFFER_H
+#ifndef DERANGED_RHI_DX12RINGBUFFER_H
+#define DERANGED_RHI_DX12RINGBUFFER_H
 
 #include <cstdint>
 #include <d3d12.h>
@@ -14,14 +14,14 @@ inline uint64_t AlignUp(uint64_t size, uint64_t alignment) {
     return (size + (alignment - 1)) / alignment * alignment;
 }
 
-class RingBuffer {
+class DX12RingBuffer {
 public:
-    RingBuffer(ID3D12Device10* device, uint64_t size = 512 * 512 * 4);
-    ~RingBuffer();
-    RingBuffer(const RingBuffer&) = delete;
-    RingBuffer& operator=(const RingBuffer&) = delete;
-    RingBuffer(RingBuffer&&) = delete;
-    RingBuffer& operator=(RingBuffer&&) = delete;
+    DX12RingBuffer(ID3D12Device10* device, uint64_t size = 512 * 512 * 4);
+    ~DX12RingBuffer();
+    DX12RingBuffer(const DX12RingBuffer&) = delete;
+    DX12RingBuffer& operator=(const DX12RingBuffer&) = delete;
+    DX12RingBuffer(DX12RingBuffer&&) = delete;
+    DX12RingBuffer& operator=(DX12RingBuffer&&) = delete;
 
     uint64_t Allocate(uint64_t size);
 
@@ -41,4 +41,4 @@ private:
 
 } // dx
 
-#endif //DERANGED_RHI_RINGBUFFER_H
+#endif //DERANGED_RHI_DX12RINGBUFFER_H

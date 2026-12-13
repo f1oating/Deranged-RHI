@@ -14,7 +14,7 @@ DX12CommandQueue::DX12CommandQueue(DX12Device* device) {
 
     D3D12_COMMAND_QUEUE_DESC queueDesc = {};
     HRESULT hr = m_Device->GetDX12Device()->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_Queue));
-    m_CommandAllocatorPool = std::make_unique<CommandAllocatorPool>(m_Device->GetDX12Device());
+    m_CommandAllocatorPool = std::make_unique<DX12CommandAllocatorPool>(m_Device->GetDX12Device());
     m_Heap = std::make_unique<DescriptorHeap>(m_Device->GetDX12Device(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
         128, true);
     m_SamplerHeap = std::make_unique<DescriptorHeap>(m_Device->GetDX12Device(), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER,
@@ -446,7 +446,7 @@ void DX12CommandQueue::ClearRenderAttachmentsIfNeeded() {
 
 void DX12CommandQueue::AllocateAndBindDescriptorTables(DX12PipelineState* pipeline, DX12ShaderResourceBinding* binding) {
     if (pipeline->GetNumResources()) {
-        DescriptorHeapAllocation allocation = m_Heap->Allocate(pipeline->GetNumResources());
+        DX12DescriptorHeapAllocation allocation = m_Heap->Allocate(pipeline->GetNumResources());
 
         for (auto [name, descriptor] : pipeline->GetPipelineResources()) {
             if (descriptor.Type == DX12PipelineResourceType::ConstantBuffer) {
@@ -466,7 +466,7 @@ void DX12CommandQueue::AllocateAndBindDescriptorTables(DX12PipelineState* pipeli
     }
 
     if (pipeline->GetNumSamplers()) {
-        DescriptorHeapAllocation samplerAllocation = m_SamplerHeap->Allocate(pipeline->GetNumSamplers());
+        DX12DescriptorHeapAllocation samplerAllocation = m_SamplerHeap->Allocate(pipeline->GetNumSamplers());
 
         for (auto [name, descriptor] : pipeline->GetPipelineResources()) {
             if (descriptor.Type == DX12PipelineResourceType::Sampler) {

@@ -2,11 +2,11 @@
 // Created by alan on 08/09/2026.
 //
 
-#include "Backend/Vulkan/Internal/DescriptorPool.h"
+#include "Backend/Vulkan/Internal/VulkanDescriptorPool.h"
 
 namespace vk {
 
-DescriptorPool::DescriptorPool(VkDevice device) {
+VulkanDescriptorPool::VulkanDescriptorPool(VkDevice device) {
     m_Device = device;
 
     VkDescriptorPoolSize sizes[] = {
@@ -27,13 +27,13 @@ DescriptorPool::DescriptorPool(VkDevice device) {
     vkCreateDescriptorPool(m_Device, &createInfo, nullptr, &m_DescriptorPool);
 }
 
-DescriptorPool::~DescriptorPool() {
+VulkanDescriptorPool::~VulkanDescriptorPool() {
     if (m_DescriptorPool) {
         vkDestroyDescriptorPool(m_Device, m_DescriptorPool, nullptr);
     }
 }
 
-VkDescriptorSet DescriptorPool::Allocate(VkDescriptorSetLayout layout) {
+VkDescriptorSet VulkanDescriptorPool::Allocate(VkDescriptorSetLayout layout) {
     VkDescriptorSet descriptorSet = nullptr;
 
     VkDescriptorSetAllocateInfo allocInfo = {
@@ -48,7 +48,7 @@ VkDescriptorSet DescriptorPool::Allocate(VkDescriptorSetLayout layout) {
     return descriptorSet;
 }
 
-void DescriptorPool::Free(VkDescriptorSet set) {
+void VulkanDescriptorPool::Free(VkDescriptorSet set) {
     vkFreeDescriptorSets(m_Device, m_DescriptorPool, 1, &set);
     ++m_Size;
 }

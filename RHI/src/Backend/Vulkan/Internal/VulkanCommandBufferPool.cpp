@@ -2,11 +2,11 @@
 // Created by alan on 08/08/2026.
 //
 
-#include "Backend/Vulkan/Internal/CommandBufferPool.h"
+#include "Backend/Vulkan/Internal/VulkanCommandBufferPool.h"
 
 namespace vk {
 
-CommandBufferPool::CommandBufferPool(VkDevice device, uint32_t queueFamily) {
+VulkanCommandBufferPool::VulkanCommandBufferPool(VkDevice device, uint32_t queueFamily) {
     m_Device = device;
 
     VkCommandPoolCreateInfo commandPoolCreateInfo = {
@@ -18,13 +18,13 @@ CommandBufferPool::CommandBufferPool(VkDevice device, uint32_t queueFamily) {
     VkResult res = vkCreateCommandPool(m_Device, &commandPoolCreateInfo, nullptr, &m_CommandPool);
 }
 
-CommandBufferPool::~CommandBufferPool() {
+VulkanCommandBufferPool::~VulkanCommandBufferPool() {
     if (m_CommandPool) {
         vkDestroyCommandPool(m_Device, m_CommandPool, nullptr);
     }
 }
 
-VkCommandBuffer CommandBufferPool::AcquireCommandBuffer() {
+VkCommandBuffer VulkanCommandBufferPool::AcquireCommandBuffer() {
     if (!m_AcquireBuffers.empty()) {
         VkCommandBuffer commandBuffer = m_AcquireBuffers.front();
         m_AcquireBuffers.pop_front();
@@ -44,11 +44,11 @@ VkCommandBuffer CommandBufferPool::AcquireCommandBuffer() {
     return commandBuffer;
 }
 
-void CommandBufferPool::ReleaseCommandBuffer(VkCommandBuffer commandBuffer, uint64_t value) {
+void VulkanCommandBufferPool::ReleaseCommandBuffer(VkCommandBuffer commandBuffer, uint64_t value) {
     m_ReleaseBuffers.emplace_back(commandBuffer, value);
 }
 
-void CommandBufferPool::Poll(uint64_t value) {
+void VulkanCommandBufferPool::Poll(uint64_t value) {
     while (!m_ReleaseBuffers.empty()) {
         if (m_ReleaseBuffers.front().second <= value) {
             m_AcquireBuffers.push_back(m_ReleaseBuffers.front().first);

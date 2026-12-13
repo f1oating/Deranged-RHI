@@ -10,7 +10,7 @@
 #include "ReleaseManager.h"
 #include <string>
 #include "Backend/DX12/DX12Resource.h"
-#include "Backend/DX12/Internal/DescriptorHeap.h"
+#include "Backend/DX12/Internal/DX12DescriptorHeap.h"
 #include <unordered_map>
 
 namespace dx {
@@ -44,13 +44,13 @@ public:
     void Set(std::string name, Sampler* sampler) override;
 
     const std::unordered_map<std::string, D3D12_CONSTANT_BUFFER_VIEW_DESC>& GetCBVs() { return m_CBVs; }
-    const std::unordered_map<std::string, DescriptorHeapAllocation>& GetAllocations() { return m_Allocations; }
+    const std::unordered_map<std::string, DX12DescriptorHeapAllocation>& GetAllocations() { return m_Allocations; }
 
 private:
     DX12PipelineState* m_Pipeline = nullptr;
 
     std::unordered_map<std::string, D3D12_CONSTANT_BUFFER_VIEW_DESC> m_CBVs;
-    std::unordered_map<std::string, DescriptorHeapAllocation> m_Allocations;
+    std::unordered_map<std::string, DX12DescriptorHeapAllocation> m_Allocations;
 
 };
 

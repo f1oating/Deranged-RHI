@@ -20,7 +20,7 @@ VulkanDevice::VulkanDevice(DeviceDesc desc) {
     PickPhysicalDevice();
     FindQueueFamilyIndex();
     CreateLogicalDevice();
-    m_RingBuffer = std::make_unique<RingBuffer>(m_Device, m_PhysicalDevice);
+    m_RingBuffer = std::make_unique<VulkanRingBuffer>(m_Device, m_PhysicalDevice);
     m_Queue = new VulkanCommandQueue(m_QueueFamily.value(), this);
 }
 

@@ -23,15 +23,20 @@ Application::Application() {
 
     CreateGLFWWindow();
 
-    DeviceDesc deviceDesc;
+    DeviceDesc deviceDesc{};
+
     WindowInfo windowInfo{};
 #ifdef WIN32
     windowInfo.Window = glfwGetWin32Window(m_Window);
     windowInfo.Instance = GetModuleHandle(nullptr);
 #else
-    deviceDesc.WindowProtocol = DeviceDesc::DISPLAY_SERVER_PROTOCOL_XCB;
+    deviceDesc.WindowProtocol = DisplayServerProtocol::DISPLAY_SERVER_PROTOCOL_XCB;
     windowInfo.Xcb.Window = glfwGetX11Window(m_Window);
     windowInfo.Xcb.Connection = XGetXCBConnection(glfwGetX11Display());
+#endif
+
+#ifdef RENDERING_BACKEND_DX12
+    deviceDesc.Backend = RenderingBackend::Dx12;
 #endif
 
     m_Device = Device::Create(deviceDesc);
@@ -166,7 +171,7 @@ void Application::ProceedCameraMovement() {
 
     if (posX != 0.0f && posY != 0.0f) {
         double xOffset = newPosX - posX;
-#ifdef WIN32
+#ifdef RENDERING_BACKEND_DX12
         double yOffset = -(newPosY - posY);
 #else
         double yOffset = newPosY - posY;
