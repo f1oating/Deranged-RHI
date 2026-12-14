@@ -397,7 +397,7 @@ inline VkPipelineStageFlags ToVkStage(uint32_t flags) {
 }
 
 inline VkImageUsageFlags ToVkImageUsageFlags(uint8_t flags) {
-    VkImageUsageFlags vkFlags = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    VkImageUsageFlags vkFlags = 0;
 
     if (flags & TEXTURE_BIND_SHADER_RESOURCE) {
         vkFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
