@@ -36,10 +36,6 @@ void RenderSystem::Update(double elapsed, double delta) {
         { 1024, 1024, 1, 1, 1,
         TextureDimension::Texture2D, TextureFormat::D32_FLOAT, TEXTURE_BIND_DEPTH_STENCIL | TEXTURE_BIND_SHADER_RESOURCE },
         RGTextureState::None);
-    RGTextureHandle compositeHandle = rg.CreateTexture(
-        { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
-        TextureDimension::Texture2D, TextureFormat::B8G8R8A8_UNORM, TEXTURE_BIND_STORAGE | TEXTURE_BIND_TRANSFER_SRC },
-        RGTextureState::None);
     RGTextureHandle colorbufferHandle = rg.CreateTexture(
     { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
         TextureDimension::Texture2D, TextureFormat::R16G16B16A16_FLOAT, TEXTURE_BIND_RENDER_TARGET | TEXTURE_BIND_SHADER_RESOURCE },
@@ -47,6 +43,10 @@ void RenderSystem::Update(double elapsed, double delta) {
     RGTextureHandle depthbufferHandle = rg.CreateTexture(
     { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
         TextureDimension::Texture2D, TextureFormat::D32_FLOAT, TEXTURE_BIND_DEPTH_STENCIL },
+        RGTextureState::None);
+    RGTextureHandle compositeHandle = rg.CreateTexture(
+        { backBufferDesc.Width, backBufferDesc.Height, 1, 1, 1,
+        TextureDimension::Texture2D, TextureFormat::B8G8R8A8_UNORM, TEXTURE_BIND_STORAGE | TEXTURE_BIND_TRANSFER_SRC },
         RGTextureState::None);
 
     RGPassBuilder shadowMapPassBuilder;

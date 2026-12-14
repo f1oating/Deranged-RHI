@@ -164,9 +164,7 @@ void VulkanCommandQueue::Dispatch(uint32_t x, uint32_t y, uint32_t z) {
 
 void VulkanCommandQueue::Barrier(uint32_t srcStage, uint32_t dstStage,
     std::vector<BufferBarrier> bufBarriers, std::vector<TextureBarrier> texBarriers) {
-    if (m_InsideRendering) {
-        EndRendering();
-    }
+    EndRendering();
 
     std::vector<VkImageMemoryBarrier> imageBarriers;
     std::vector<VkBufferMemoryBarrier> bufferBarriers;
@@ -213,9 +211,7 @@ void VulkanCommandQueue::Barrier(uint32_t srcStage, uint32_t dstStage,
 }
 
 void VulkanCommandQueue::CopyToBuffer(Buffer* dst, uint64_t size, void* data) {
-    if (m_InsideRendering) {
-        EndRendering();
-    }
+    EndRendering();
 
     VulkanBuffer* vkDst = static_cast<VulkanBuffer*>(dst);
 
@@ -259,9 +255,7 @@ void VulkanCommandQueue::CopyToBuffer(Buffer* dst, uint64_t size, void* data) {
 }
 
 void  VulkanCommandQueue::CopyToTexture(Texture* dst, uint64_t size, void* data, TextureSubresourceLayers subresource) {
-    if (m_InsideRendering) {
-        EndRendering();
-    }
+    EndRendering();
 
     VulkanTexture* vkDst = static_cast<VulkanTexture*>(dst);
 
@@ -312,9 +306,7 @@ void  VulkanCommandQueue::CopyToTexture(Texture* dst, uint64_t size, void* data,
 }
 
 void VulkanCommandQueue::CopyToTexture(Texture* dst, Texture* src, TextureSubresourceLayers subresource) {
-    if (m_InsideRendering) {
-        EndRendering();
-    }
+    EndRendering();
 
     VulkanTexture* vkDst = static_cast<VulkanTexture*>(dst);
     VulkanTexture* vkSrc = static_cast<VulkanTexture*>(src);
@@ -367,6 +359,7 @@ void VulkanCommandQueue::AcquireCommandBuffer() {
 
     VkCommandBufferBeginInfo commandBufferBeginInfo = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT
     };
     vkBeginCommandBuffer(m_CommandBuffer, &commandBufferBeginInfo);
     m_CommandBufferNumber++;

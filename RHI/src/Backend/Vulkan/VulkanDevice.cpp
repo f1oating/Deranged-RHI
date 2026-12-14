@@ -119,7 +119,7 @@ void VulkanDevice::CreateInstance() {
 #ifdef WIN32
     extensions.push_back("VK_KHR_win32_surface");
 #else
-    if (m_Desc.WindowProtocol == DeviceDesc::DISPLAY_SERVER_PROTOCOL_XCB) {
+    if (m_Desc.WindowProtocol == DisplayServerProtocol::DISPLAY_SERVER_PROTOCOL_XCB) {
         extensions.push_back("VK_KHR_xcb_surface");
     } else {
         extensions.push_back("VK_KHR_wayland_surface");

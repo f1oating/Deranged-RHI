@@ -168,9 +168,9 @@ uint32_t RenderGraph::CalculateAccessFlags(RGTextureState state) {
         case RGTextureState::ComputeReadWrite:
             return ACCESS_STORAGE;
         case RGTextureState::DepthStencil:
-            return ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE;
+            return ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE | ACCESS_DEPTH_STENCIL_ATTACHMENT_READ;
         case RGTextureState::RenderTarget:
-            return ACCESS_COLOR_ATTACHMENT_WRITE;
+            return ACCESS_COLOR_ATTACHMENT_WRITE | ACCESS_COLOR_ATTACHMENT_READ;
     }
 }
 
