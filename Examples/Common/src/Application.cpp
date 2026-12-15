@@ -170,7 +170,7 @@ void Application::ProceedCameraMovement() {
     glfwGetCursorPos(m_Window, &newPosX, &newPosY);
 
     if (posX != 0.0f && posY != 0.0f) {
-        double xOffset = newPosX - posX;
+        double xOffset = -(newPosX - posX);
         double yOffset = -(newPosY - posY);
 
         m_Camera.ProcessRotation(xOffset * m_DeltaTime, yOffset * m_DeltaTime);

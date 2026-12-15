@@ -54,11 +54,23 @@ glm::mat4 Camera::GetProjectionMatrix() {
 
 void Camera::UpdateVectors() {
     glm::vec3 front;
-    front.x = cos(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
+    front.x = -sin(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
     front.y = sin(glm::radians(m_Pitch));
-    front.z = -sin(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
+    front.z = cos(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
 
     m_Front = glm::normalize(front);
     m_Right = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), m_Front));
     m_Up = glm::normalize(glm::cross(m_Front, m_Right));
+}
+
+LightCamera::LightCamera(glm::vec3 eye, glm::vec3 center) {
+    glm::vec3 front = glm::normalize(center - eye);
+    glm::vec3 right = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), front));
+    if (isnan(right.x)) {
+        right = glm::normalize(glm::cross(glm::vec3(0.0f, 0.0f, 1.0f), front));
+    }
+    glm::vec3 up = glm::normalize(glm::cross(front, right));
+
+    m_View = glm::lookAtLH(eye, center, up);
+    m_Projection = glm::orthoLH_ZO(-16.0f, 16.0f, -16.0f, 16.0f, 0.001f, 100.0f);
 }

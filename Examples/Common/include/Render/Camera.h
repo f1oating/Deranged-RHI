@@ -46,4 +46,17 @@ private:
 
 };
 
+class LightCamera {
+public:
+    LightCamera(glm::vec3 eye, glm::vec3 center);
+
+    glm::mat4 GetViewMatrix() { return m_View; }
+    glm::mat4 GetProjectionMatrix() { return m_Projection; }
+
+private:
+    glm::mat4 m_View = glm::mat4(1.0f);
+    glm::mat4 m_Projection = glm::mat4(1.0f);
+
+};
+
 #endif //DERANGED_RHI_CAMERA_H

@@ -93,11 +93,13 @@ void MeshRenderer::RenderDepth(std::vector<Model*>& models, double elapsedTime) 
 
             glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
 
+            LightCamera lightCamera{ glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0.0f) };
+
             Transform transform{};
             transform.World = model->GetWorldMatrix();
             transform.TransInvWorld = glm::transpose(glm::inverse(model->GetWorldMatrix()));
-            transform.View = glm::lookAtLH(glm::vec3(0.0f, 5.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-            transform.Projection = glm::orthoLH_ZO(-8.0f, 8.0f, -8.0f, 8.0f, 0.1f, 100.0f);
+            transform.View = lightCamera.GetViewMatrix();
+            transform.Projection = lightCamera.GetProjectionMatrix();
 
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -478,11 +480,13 @@ void TerrainRenderer::RenderDepth(Terrain* terrain, double elapsedTime) {
 
     glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
 
+    LightCamera lightCamera{ glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0.0f) };
+
     Transform transform{};
     transform.World = terrain->GetWorldMatrix();
     transform.TransInvWorld = glm::transpose(glm::inverse(terrain->GetWorldMatrix()));
-    transform.View = glm::lookAtLH(glm::vec3(0.0f, 5.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-    transform.Projection = glm::orthoLH_ZO(-8.0f, 8.0f, -8.0f, 8.0f, 0.1f, 100.0f);
+    transform.View = lightCamera.GetViewMatrix();
+    transform.Projection = lightCamera.GetProjectionMatrix();
 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));

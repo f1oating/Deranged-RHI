@@ -426,9 +426,9 @@ void VulkanCommandQueue::BoundDirtyResources() {
     if (!m_ViewportBound) {
         VkViewport vkViewport = {
             .x = m_Viewport.TopLeftX,
-            .y = m_Viewport.TopLeftY,
+            .y = m_Viewport.Height - m_Viewport.TopLeftY,
             .width = m_Viewport.Width,
-            .height = m_Viewport.Height,
+            .height = -m_Viewport.Height,
             .minDepth = m_Viewport.MinDepth,
             .maxDepth = m_Viewport.MaxDepth
         };
