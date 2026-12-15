@@ -51,7 +51,7 @@ public:
     TerrainRenderer(Device* device);
     ~TerrainRenderer();
 
-    void RenderColor(Terrain* terrain, Camera* camera, double elapsedTime);
+    void RenderColor(Terrain* terrain, Texture* shadowMap, Camera* camera, double elapsedTime);
     void RenderDepth(Terrain* terrain, double elapsedTime);
     void RenderDebugNormals(Terrain* terrain, Camera* camera);
 
@@ -66,6 +66,7 @@ private:
 
     Buffer* m_TransformCBuffer = nullptr;
     Buffer* m_LightCBuffer = nullptr;
+    Sampler* m_ShadowMapSampler = nullptr;
     Sampler* m_Sampler = nullptr;
 
     ShaderResourceBinding* m_TerrainSR = nullptr;

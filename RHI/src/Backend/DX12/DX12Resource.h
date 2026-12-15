@@ -220,6 +220,17 @@ inline DXGI_FORMAT ToDXGIFormat(TextureFormat format) {
     }
 }
 
+inline DXGI_FORMAT ToSRVDXGIFormat(TextureFormat format) {
+    switch (format) {
+        case TextureFormat::D16_UNORM: return DXGI_FORMAT_R16_UNORM;
+        case TextureFormat::D24_UNORM_S8_UINT: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+        case TextureFormat::D32_SFLOAT_S8_UINT: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+        case TextureFormat::D32_FLOAT: return DXGI_FORMAT_R32_FLOAT;
+
+        default: return ToDXGIFormat(format);
+    }
+}
+
 inline D3D12_COMPARISON_FUNC ToD3D12ComparisonFunc(CompareOp op) {
     switch (op) {
         case CompareOp::Never:
@@ -398,8 +409,30 @@ inline D3D12_TEXTURE_ADDRESS_MODE ToD3D12TextureAddressMode(AddressMode mode) {
             return D3D12_TEXTURE_ADDRESS_MODE_WRAP;
         case AddressMode::MirroredRepeat:
             return D3D12_TEXTURE_ADDRESS_MODE_MIRROR;
+        case AddressMode::Border:
+            return D3D12_TEXTURE_ADDRESS_MODE_BORDER;
         default:
             return D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    }
+}
+
+struct DX12BorderColor {
+    float R;
+    float G;
+    float B;
+    float A;
+};
+
+inline DX12BorderColor ToDX12BorderColor(BorderColor border) {
+    switch (border) {
+        case BorderColor::TransparentBlack:
+            return { 0.0f, 0.0f, 0.0f, 0.0f };
+        case BorderColor::OpaqueBlack:
+            return { 0.0f, 0.0f, 0.0f, 1.0f };
+        case BorderColor::OpaqueWhite:
+            return { 1.0f, 1.0f, 1.0f, 1.0f };
+        default:
+            return { 0.0f, 0.0f, 0.0f, 0.0f };
     }
 }
 

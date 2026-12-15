@@ -231,7 +231,7 @@ void DX12TextureView::CreateSRV() {
     DX12Texture* vkTex = static_cast<DX12Texture*>(m_Desc.Tex);
 
     D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {
-        .Format = ToDXGIFormat(vkTex->GetDesc().Format),
+        .Format = ToSRVDXGIFormat(vkTex->GetDesc().Format),
         .ViewDimension = ToD3D12SRVDimension(m_Desc.Dimension),
         .Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING
     };
@@ -391,6 +391,8 @@ DX12Sampler::DX12Sampler(SamplerDesc desc, DX12Device* device) {
     m_Desc = desc;
     m_Allocation = m_Device->GetSamplerAllocator()->Allocate(1);
 
+    DX12BorderColor border = ToDX12BorderColor(m_Desc.Border);
+
     D3D12_SAMPLER_DESC samplerDesc = {
         .Filter = ToD3D12Filter(m_Desc.Filtering),
         .AddressU = ToD3D12TextureAddressMode(m_Desc.AddressU),
@@ -399,7 +401,7 @@ DX12Sampler::DX12Sampler(SamplerDesc desc, DX12Device* device) {
         .MipLODBias = m_Desc.MipLodBias,
         .MaxAnisotropy = m_Desc.MaxAnisotropy,
         .ComparisonFunc = ToD3D12ComparisonFunc(m_Desc.Compare),
-        .BorderColor = { 0.0f, 0.0f, 0.0f, 1.0f },
+        .BorderColor = { border.R, border.G, border.B, border.A },
         .MinLOD = m_Desc.MinLod,
         .MaxLOD = m_Desc.MaxLod,
     };

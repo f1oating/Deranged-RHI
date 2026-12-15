@@ -240,7 +240,7 @@ VulkanSampler::VulkanSampler(SamplerDesc desc, VulkanDevice* device) {
         .compareOp = ToVkCompareOp(m_Desc.Compare),
         .minLod = m_Desc.MinLod,
         .maxLod = m_Desc.MaxLod,
-        .borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK,
+        .borderColor = ToVkBorderColor(m_Desc.Border),
         .unnormalizedCoordinates = false
     };
 

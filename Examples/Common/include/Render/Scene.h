@@ -109,6 +109,7 @@ struct Transform {
 };
 
 struct Light {
+    glm::mat4 SpaceMatrix;
     glm::vec3 Directional;
 };
 

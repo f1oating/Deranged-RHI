@@ -6,6 +6,7 @@ struct Transform {
 }
 
 struct Light {
+    float4x4 SpaceMatrix;
     float3 Directional;
 }
 

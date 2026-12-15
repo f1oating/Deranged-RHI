@@ -214,12 +214,19 @@ enum class CompareOp {
 
 enum class AddressMode {
     Repeat,
-    MirroredRepeat
+    MirroredRepeat,
+    Border
 };
 
 enum class Filter {
     Nearest,
     Linear
+};
+
+enum class BorderColor {
+    TransparentBlack,
+    OpaqueBlack,
+    OpaqueWhite,
 };
 
 struct SamplerDesc {
@@ -228,6 +235,7 @@ struct SamplerDesc {
     AddressMode AddressU = AddressMode::Repeat;
     AddressMode AddressV = AddressMode::Repeat;
     AddressMode AddressW = AddressMode::Repeat;
+    BorderColor Border = BorderColor::OpaqueBlack;
     float MipLodBias = 0.0f;
     uint32_t MaxAnisotropy = 0;
     float MinLod = 0.0f;

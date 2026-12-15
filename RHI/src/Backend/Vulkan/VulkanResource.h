@@ -475,6 +475,8 @@ inline VkSamplerAddressMode ToVkSamplerAddressMode(AddressMode mode) {
             return VK_SAMPLER_ADDRESS_MODE_REPEAT;
         case AddressMode::MirroredRepeat:
             return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+        case AddressMode::Border:
+            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
         default:
             return VK_SAMPLER_ADDRESS_MODE_REPEAT;
     }
@@ -488,6 +490,19 @@ inline VkFilter ToVkFilter(Filter filter) {
             return VK_FILTER_NEAREST;
         default:
             return VK_FILTER_NEAREST;
+    }
+}
+
+inline VkBorderColor ToVkBorderColor(BorderColor border) {
+    switch (border) {
+        case BorderColor::TransparentBlack:
+            return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+        case BorderColor::OpaqueBlack:
+            return VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+        case BorderColor::OpaqueWhite:
+            return VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+        default:
+            return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
     }
 }
 

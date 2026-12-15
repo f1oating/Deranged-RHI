@@ -8,6 +8,7 @@ struct Input {
 
 struct Output {
     float4 Position : SV_Position;
+    float3 WorldPosition : POSITION;
     float2 UV : TEXCOORD;
     float3 Normal : NORMAL;
 }
@@ -22,6 +23,7 @@ Output main(Input input) {
 
     Output output;
     output.Position = mul(worldViewProjection, float4(input.Position, 1.0));
+    output.WorldPosition = mul(TransformBuffer.World, float4(input.Position, 1.0)).xyz;
     output.UV = input.UV;
     output.Normal = mul(TransformBuffer.TransInvWorld, float4(input.Normal, 1.0)).xyz;
 

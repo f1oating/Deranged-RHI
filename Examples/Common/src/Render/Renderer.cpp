@@ -426,6 +426,7 @@ TerrainRenderer::TerrainRenderer(Device* device) {
 TerrainRenderer::~TerrainRenderer() {
     if (m_TransformCBuffer) delete m_TransformCBuffer;
     if (m_LightCBuffer) delete m_LightCBuffer;
+    if (m_ShadowMapSampler) delete m_ShadowMapSampler;
     if (m_Sampler) delete m_Sampler;
 
     if (m_TerrainSR) delete m_TerrainSR;
@@ -437,7 +438,7 @@ TerrainRenderer::~TerrainRenderer() {
     if (m_TerrainDebugNormalPS) delete m_TerrainDebugNormalPS;
 }
 
-void TerrainRenderer::RenderColor(Terrain* terrain, Camera* camera, double elapsedTime) {
+void TerrainRenderer::RenderColor(Terrain* terrain, Texture* shadowMap, Camera* camera, double elapsedTime) {
     m_Queue->SetGraphicsPipelineState(m_TerrainPS);
 
     Mesh mesh = terrain->GetMesh();
@@ -454,7 +455,9 @@ void TerrainRenderer::RenderColor(Terrain* terrain, Camera* camera, double elaps
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
+    LightCamera lightCamera{ glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0.0f) };
     Light light{};
+    light.SpaceMatrix = lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix();
     light.Directional = transform.TransInvWorld * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
     void* lightCBufferPtr = m_LightCBuffer->Map();
     memcpy(lightCBufferPtr, &light, sizeof(Light));
@@ -462,7 +465,9 @@ void TerrainRenderer::RenderColor(Terrain* terrain, Camera* camera, double elaps
     m_TerrainSR->Set("TransformBuffer", m_TransformCBuffer);
     m_TerrainSR->Set("LightBuffer", m_LightCBuffer);
 
+    m_TerrainSR->Set("ShadowMap", shadowMap->GetSRV());
     m_TerrainSR->Set("Diffuse", terrain->GetTexture()->GetSRV());
+    m_TerrainSR->Set("ShadowMapSampler", m_ShadowMapSampler);
     m_TerrainSR->Set("Sampler", m_Sampler);
 
     m_Queue->SetShaderResources(m_TerrainSR);
@@ -539,6 +544,13 @@ void TerrainRenderer::CreateCBuffers() {
 }
 
 void TerrainRenderer::CreateSampler() {
+    SamplerDesc shadowMapSamplerDesc = {
+        .AddressU = AddressMode::Border,
+        .AddressV = AddressMode::Border,
+        .Border = BorderColor::OpaqueWhite
+    };
+    m_ShadowMapSampler = m_Device->CreateSampler(shadowMapSamplerDesc);
+
     SamplerDesc samplerDesc = {};
     m_Sampler = m_Device->CreateSampler(samplerDesc);
 }
