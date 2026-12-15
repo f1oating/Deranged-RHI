@@ -3,6 +3,7 @@
 //
 
 #include "Render/Camera.h"
+#include <cmath>
 
 void Camera::ProcessMovement(Direction dir, double deltaTime) {
     float velocity = CameraSpeed * deltaTime;
@@ -66,7 +67,7 @@ void Camera::UpdateVectors() {
 LightCamera::LightCamera(glm::vec3 eye, glm::vec3 center) {
     glm::vec3 front = glm::normalize(center - eye);
     glm::vec3 right = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), front));
-    if (isnan(right.x)) {
+    if (std::isnan(right.x)) {
         right = glm::normalize(glm::cross(glm::vec3(0.0f, 0.0f, 1.0f), front));
     }
     glm::vec3 up = glm::normalize(glm::cross(front, right));
