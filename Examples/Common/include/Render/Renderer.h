@@ -10,12 +10,6 @@
 #include "Render/Camera.h"
 #include "Render/Scene.h"
 
-#ifdef RENDERING_BACKEND_DX12
-#define SYSTEM_FIX_MATRIX glm::scale(glm::mat4(1.0f), { 1.0f, 1.0f, 1.0f })
-#else
-#define SYSTEM_FIX_MATRIX glm::scale(glm::mat4(1.0f), { 1.0f, -1.0f, 1.0f })
-#endif
-
 class MeshRenderer {
 public:
     MeshRenderer(Device* device);

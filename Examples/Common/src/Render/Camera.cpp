@@ -45,20 +45,20 @@ void Camera::ProcessResize(int width, int height) {
 }
 
 glm::mat4 Camera::GetViewMatrix() {
-    return glm::lookAt(m_Position, m_Position + m_Front, m_Up);
+    return glm::lookAtLH(m_Position, m_Position + m_Front, m_Up);
 }
 
 glm::mat4 Camera::GetProjectionMatrix() {
-    return glm::perspective(glm::radians(45.0f), (float)m_Width / (float)m_Height, 0.1f, 100.0f);
+    return glm::infinitePerspectiveLH_ZO(glm::radians(45.0f), (float)m_Width / (float)m_Height, 0.001f);
 }
 
 void Camera::UpdateVectors() {
     glm::vec3 front;
-    front.x = -sin(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
+    front.x = cos(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
     front.y = sin(glm::radians(m_Pitch));
-    front.z = cos(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
+    front.z = -sin(glm::radians(m_Yaw)) * cos(glm::radians(m_Pitch));
 
     m_Front = glm::normalize(front);
-    m_Right = glm::normalize(glm::cross(m_Front, glm::vec3(0.0f, 1.0f, 0.0f)));
-    m_Up = glm::normalize(glm::cross(m_Right, m_Front));
+    m_Right = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), m_Front));
+    m_Up = glm::normalize(glm::cross(m_Front, m_Right));
 }

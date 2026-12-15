@@ -44,8 +44,8 @@ void MeshRenderer::RenderColor(std::vector<Model*>& models, Camera* camera, doub
             m_Queue->SetIndexBuffer(mesh.Index);
 
             Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
+            transform.World = model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(model->GetWorldMatrix()));
             transform.View = camera->GetViewMatrix();
             transform.Projection = camera->GetProjectionMatrix();
 
@@ -57,7 +57,7 @@ void MeshRenderer::RenderColor(std::vector<Model*>& models, Camera* camera, doub
             void* lightCBufferPtr = m_LightCBuffer->Map();
             memcpy(lightCBufferPtr, &light, sizeof(Light));
 
-            glm::vec3 cameraPos = SYSTEM_FIX_MATRIX * glm::vec4(camera->GetPosition(), 1.0f);
+            glm::vec3 cameraPos = glm::vec4(camera->GetPosition(), 1.0f);
             void* cameraCBufferPtr = m_CameraCBuffer->Map();
             memcpy(cameraCBufferPtr, &cameraPos, sizeof(glm::vec3));
 
@@ -94,10 +94,10 @@ void MeshRenderer::RenderDepth(std::vector<Model*>& models, double elapsedTime) 
             glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
 
             Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
-            transform.View = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-            transform.Projection = glm::ortho(-64.0f, 64.0f, -64.0f, 64.0f, 0.1f, 100.0f);
+            transform.World = model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(model->GetWorldMatrix()));
+            transform.View = glm::lookAtLH(glm::vec3(0.0f, 5.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+            transform.Projection = glm::orthoLH_ZO(-8.0f, 8.0f, -8.0f, 8.0f, 0.1f, 100.0f);
 
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -122,8 +122,8 @@ void MeshRenderer::RenderDebugTBN(std::vector<Model*>& models, Camera* camera) {
             m_Queue->SetIndexBuffer(mesh.Index);
 
             Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
+            transform.World = model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(model->GetWorldMatrix()));
             transform.View = camera->GetViewMatrix();
             transform.Projection = camera->GetProjectionMatrix();
 
@@ -150,8 +150,8 @@ void MeshRenderer::RenderDebugNormalMap(std::vector<Model*>& models, Camera* cam
             m_Queue->SetIndexBuffer(mesh.Index);
 
             Transform transform{};
-            transform.World = SYSTEM_FIX_MATRIX * model->GetWorldMatrix();
-            transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * model->GetWorldMatrix()));
+            transform.World = model->GetWorldMatrix();
+            transform.TransInvWorld = glm::transpose(glm::inverse(model->GetWorldMatrix()));
             transform.View = camera->GetViewMatrix();
             transform.Projection = camera->GetProjectionMatrix();
 
@@ -213,17 +213,7 @@ void MeshRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                { "TransformBuffer" },
-                { "Albedo" },
-                { "Normal" },
-                { "Roughness" },
-                { "Metallic" },
-                { "AO" },
-                { "Sampler" },
-                { "LightBuffer" },
-                { "CameraBuffer" },
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -269,9 +259,7 @@ void MeshRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                { "TransformBuffer" },
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -326,9 +314,7 @@ void MeshRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                { "TransformBuffer" },
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -385,11 +371,7 @@ void MeshRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                { "TransformBuffer" },
-                { "Normal" },
-                { "Sampler" },
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -462,8 +444,8 @@ void TerrainRenderer::RenderColor(Terrain* terrain, Camera* camera, double elaps
     m_Queue->SetIndexBuffer(mesh.Index);
 
     Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
-    transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
+    transform.World = terrain->GetWorldMatrix();
+    transform.TransInvWorld = glm::transpose(glm::inverse(terrain->GetWorldMatrix()));
     transform.View = camera->GetViewMatrix();
     transform.Projection = camera->GetProjectionMatrix();
 
@@ -497,10 +479,10 @@ void TerrainRenderer::RenderDepth(Terrain* terrain, double elapsedTime) {
     glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
 
     Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
-    transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
-    transform.View = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    transform.Projection = glm::ortho(-64.0f, 64.0f, -64.0f, 64.0f, 0.1f, 100.0f);
+    transform.World = terrain->GetWorldMatrix();
+    transform.TransInvWorld = glm::transpose(glm::inverse(terrain->GetWorldMatrix()));
+    transform.View = glm::lookAtLH(glm::vec3(0.0f, 5.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    transform.Projection = glm::orthoLH_ZO(-8.0f, 8.0f, -8.0f, 8.0f, 0.1f, 100.0f);
 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));
@@ -521,8 +503,8 @@ void TerrainRenderer::RenderDebugNormals(Terrain* terrain, Camera* camera) {
     m_Queue->SetIndexBuffer(mesh.Index);
 
     Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix();
-    transform.TransInvWorld = glm::transpose(glm::inverse(SYSTEM_FIX_MATRIX * terrain->GetWorldMatrix()));
+    transform.World = terrain->GetWorldMatrix();
+    transform.TransInvWorld = glm::transpose(glm::inverse(terrain->GetWorldMatrix()));
     transform.View = camera->GetViewMatrix();
     transform.Projection = camera->GetProjectionMatrix();
 
@@ -566,9 +548,7 @@ void TerrainRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                      { "TransformBuffer" },
-                }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -616,12 +596,7 @@ void TerrainRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                  { "TransformBuffer" },
-                  { "LightBuffer" },
-                  { "Diffuse" },
-                  { "Sampler" },
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -675,9 +650,7 @@ void TerrainRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                  { "TransformBuffer" }
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -746,8 +719,8 @@ void SkyboxRenderer::RenderColor(TextureView* skybox, Camera* camera) {
     m_Queue->SetIndexBuffer(m_Cube.Index);
 
     Transform transform{};
-    transform.World = SYSTEM_FIX_MATRIX;
-    transform.TransInvWorld = SYSTEM_FIX_MATRIX;
+    transform.World = glm::mat4(1.0f);
+    transform.TransInvWorld = glm::mat4(1.0f);
     transform.View = glm::mat4(glm::mat3(camera->GetViewMatrix()));
     transform.Projection = camera->GetProjectionMatrix();
 
@@ -791,11 +764,7 @@ void SkyboxRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                { "TransformBuffer" },
-                { "Skybox" },
-                { "Sampler" }
-            }
+            .Resources = {}
         };
 
         VertexInputDesc inputDesc = {
@@ -979,11 +948,7 @@ void PostEffectRenderer::CreatePipelines() {
         };
 
         ResourceLayoutDesc resourceLayout = {
-            .Resources = {
-                { "ExposureBuffer" },
-                { "Color" },
-                { "Composite" }
-            }
+            .Resources = {}
         };
 
         BlendDesc blendDesc = {

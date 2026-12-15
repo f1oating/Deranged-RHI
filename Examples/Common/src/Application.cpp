@@ -171,11 +171,7 @@ void Application::ProceedCameraMovement() {
 
     if (posX != 0.0f && posY != 0.0f) {
         double xOffset = newPosX - posX;
-#ifdef RENDERING_BACKEND_DX12
         double yOffset = -(newPosY - posY);
-#else
-        double yOffset = newPosY - posY;
-#endif
 
         m_Camera.ProcessRotation(xOffset * m_DeltaTime, yOffset * m_DeltaTime);
     }
