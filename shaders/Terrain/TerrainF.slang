@@ -24,15 +24,28 @@ SamplerState Sampler : register(s1);
 [vk::binding(5, 0)]
 ConstantBuffer<Light> LightBuffer : register(b1);
 
-float CalculateShadowFactor(float3 position) {
+float CalculateShadowFactor(float3 position, float3 normal) {
     float3 lightSpacePosition = mul(LightBuffer.SpaceMatrix, float4(position, 1.0)).xyz;
-    float currentDepth = lightSpacePosition.z;
+    float currentDepth = clamp(lightSpacePosition.z, 0.0, 1.0);
     lightSpacePosition = lightSpacePosition * 0.5 + 0.5;
     lightSpacePosition.y = 1.0 - lightSpacePosition.y;
 
-    float depth = ShadowMap.Sample(ShadowMapSampler, lightSpacePosition.xy);
+    float shadow = 0.0;
+    float bias = max(0.05 * (1.0 - dot(normal, normalize(LightBuffer.Directional))), 0.005);
 
-    return depth + 0.005 > currentDepth ? 1.0f : 0.0f;
+    float width;
+    float height;
+    ShadowMap.GetDimensions(width, height);
+    float2 texelSize = float2(1.0 / width, 1.0 / height);
+    for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+            float pcfDepth = ShadowMap.Sample(ShadowMapSampler, lightSpacePosition.xy + float2(x, y) * texelSize);
+            shadow += currentDepth - bias < pcfDepth ? 1.0 : 0.0;
+        }
+    }
+    shadow /= 9.0;
+
+    return shadow;
 }
 
 [shader("fragment")]
@@ -42,5 +55,6 @@ float4 main(Input input) : SV_Target {
     float angle = max(0.0, dot(normalize(input.Normal), normalize(LightBuffer.Directional)));
     float3 lightColor = float3(0.05, 0.05, 0.05) * angle;
 
-    return float4((diffuse * AMBIENT + lightColor) * CalculateShadowFactor(input.WorldPosition), 1.0);
+    float shadow = CalculateShadowFactor(input.WorldPosition, normalize(input.Normal));
+    return float4((diffuse * AMBIENT + lightColor * shadow), 1.0);
 }

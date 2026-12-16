@@ -52,8 +52,13 @@ void MeshRenderer::RenderColor(std::vector<Model*>& models, Camera* camera, doub
             void* transformCBufferPtr = m_TransformCBuffer->Map();
             memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
+            glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 1.0f, sin(elapsedTime));
+
+            LightCamera lightCamera{ lightPos * 50.0f, lightPos };
+
             Light light{};
-            light.Directional = transform.TransInvWorld * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
+            light.SpaceMatrix = lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix();
+            light.Directional = transform.TransInvWorld * glm::vec4(lightPos, 1.0f);
             void* lightCBufferPtr = m_LightCBuffer->Map();
             memcpy(lightCBufferPtr, &light, sizeof(Light));
 
@@ -91,9 +96,9 @@ void MeshRenderer::RenderDepth(std::vector<Model*>& models, double elapsedTime) 
             m_Queue->SetVertexBuffer(mesh.Vertex);
             m_Queue->SetIndexBuffer(mesh.Index);
 
-            glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
+            glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 1.0f, sin(elapsedTime));
 
-            LightCamera lightCamera{ glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0.0f) };
+            LightCamera lightCamera{ lightPos * 50.0f, lightPos };
 
             Transform transform{};
             transform.World = model->GetWorldMatrix();
@@ -284,10 +289,15 @@ void MeshRenderer::CreatePipelines() {
             .DepthCompare = CompareOp::Less
         };
 
+        RasterizationDesc rasterizationDesc = {
+            .Cull = CullMode::None
+        };
+
         GraphicsPipelineDesc pipelineDesc = {
             .VertexShader = vertexShader,
             .ResourceLayout = resourceLayout,
             .VertexInput = inputDesc,
+            .Rasterization = rasterizationDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
             .ColorFormats = {},
@@ -455,10 +465,13 @@ void TerrainRenderer::RenderColor(Terrain* terrain, Texture* shadowMap, Camera* 
     void* transformCBufferPtr = m_TransformCBuffer->Map();
     memcpy(transformCBufferPtr, &transform, sizeof(Transform));
 
-    LightCamera lightCamera{ glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0.0f) };
+    glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 1.0f, sin(elapsedTime));
+
+    LightCamera lightCamera{ lightPos * 50.0f, lightPos };
+
     Light light{};
     light.SpaceMatrix = lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix();
-    light.Directional = transform.TransInvWorld * glm::vec4(cos(elapsedTime), 0.0f, sin(elapsedTime), 1.0f);
+    light.Directional = transform.TransInvWorld * glm::vec4(lightPos, 1.0f);
     void* lightCBufferPtr = m_LightCBuffer->Map();
     memcpy(lightCBufferPtr, &light, sizeof(Light));
 
@@ -483,9 +496,9 @@ void TerrainRenderer::RenderDepth(Terrain* terrain, double elapsedTime) {
     m_Queue->SetVertexBuffer(mesh.Vertex);
     m_Queue->SetIndexBuffer(mesh.Index);
 
-    glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 0.0f, sin(elapsedTime));
+    glm::vec3 lightPos = glm::vec3(cos(elapsedTime), 1.0f, sin(elapsedTime));
 
-    LightCamera lightCamera{ glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0.0f) };
+    LightCamera lightCamera{ lightPos * 50.0f, lightPos };
 
     Transform transform{};
     transform.World = terrain->GetWorldMatrix();
@@ -585,10 +598,15 @@ void TerrainRenderer::CreatePipelines() {
             .DepthCompare = CompareOp::Less
         };
 
+        RasterizationDesc rasterizationDesc = {
+            .Cull = CullMode::None
+        };
+
         GraphicsPipelineDesc pipelineDesc = {
             .VertexShader = vertexShader,
             .ResourceLayout = resourceLayout,
             .VertexInput = inputDesc,
+            .Rasterization = rasterizationDesc,
             .DepthStencil = depthStencilStateDesc,
             .Blend = blendDesc,
             .ColorFormats = {},
